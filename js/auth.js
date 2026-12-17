@@ -62,7 +62,7 @@ function showLogin() {
   let elegido = null;
   el.innerHTML = `
     <div class="login-box">
-      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="9" fill="#33B5E5"/><rect x="11" y="13" width="18" height="14" rx="2" fill="#fff"/></svg>
+      <img class="logo" src="img/logo-cuadrado.png" alt="Logo">
       <div class="login-company">${esc(CONFIG.empresa)}</div>
       <div class="login-sub">${esc(CONFIG.nombreSistema)} <span class="stars">★★★★</span> Empresas</div>
       <div class="login-label">¿Quién ingresa?</div>

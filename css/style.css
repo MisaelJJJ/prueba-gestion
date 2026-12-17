@@ -2,9 +2,11 @@
    Prueba - Sistema de gestión  ·  Estilos
    ========================================================= */
 :root {
-  --celeste: #33B5E5;
-  --celeste-dark: #1E9BCB;
-  --verde: #8BC400;
+  --celeste: #6B7280;          /* color principal (gris pizarra) */
+  --gris-claro: #E5E5E5;       /* color secundario */
+  --negro: #111111;
+  --celeste-dark: #4B5563;
+  --verde: #374151;           /* acentos (antes verde) */
   --rojo: #E53935;
   --alt: #F3F3F3;
   --texto: #222;
@@ -34,7 +36,7 @@ i[data-icon] svg { width: 100%; height: 100%; }
   border-bottom: 3px solid var(--celeste); z-index: 30; padding: 0 12px;
 }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 210px; }
-.logo { width: 36px; height: 36px; flex: 0 0 36px; }
+.logo { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 9px; background: #000; object-fit: contain; display: block; }
 .brand-company { font-weight: 700; font-size: 15px; letter-spacing: .2px; white-space: nowrap; }
 .brand-sub { font-size: 10.5px; color: var(--gris); white-space: nowrap; }
 .brand-sub .stars { color: #F5B400; letter-spacing: 1px; }
@@ -77,7 +79,7 @@ i[data-icon] svg { width: 100%; height: 100%; }
 }
 .dropdown.open { display: block; }
 .dropdown a { display: flex; align-items: center; gap: 10px; padding: 9px 14px; color: #333; cursor: pointer; font-size: 13px; }
-.dropdown a:hover { background: #EAF7FC; color: var(--celeste-dark); }
+.dropdown a:hover { background: #F0F0F0; color: var(--celeste-dark); }
 .dropdown a i { width: 16px; height: 16px; color: #888; }
 
 .stats-btn {
@@ -109,7 +111,7 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; font-siz
 table.grid th, table.grid td { padding: 0 8px; height: 36px; white-space: nowrap; text-align: left; }
 table.grid thead th {
   position: sticky; top: 0; z-index: 5; color: #444; font-weight: 500; cursor: pointer; user-select: none;
-  background: repeating-linear-gradient(45deg, #ECECEC 0 2px, #E3E3E3 2px 5px);
+  background: repeating-linear-gradient(45deg, #E5E5E5 0 2px, #DCDCDC 2px 5px);
   border-bottom: 1px solid #CFCFCF; border-right: 1px solid #DDD; height: 32px;
 }
 table.grid thead th:hover { color: #000; }
@@ -118,11 +120,11 @@ table.grid thead tr.saldo-row td {
   position: sticky; top: 32px; z-index: 5; background: #444; color: #fff; height: 28px; font-weight: 500;
   font-size: 11.5px; letter-spacing: .2px;
 }
-.saldo-row b { color: #9FDFF7; font-weight: 500; margin: 0 14px 0 4px; }
+.saldo-row b { color: #E5E5E5; font-weight: 500; margin: 0 14px 0 4px; }
 table.grid tbody tr { background: #fff; cursor: default; }
 table.grid tbody tr:nth-child(even) { background: var(--alt); }
 table.grid tbody td { border-bottom: 1px solid #ECECEC; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-table.grid tbody tr:hover { background: #E7F6FC; }
+table.grid tbody tr:hover { background: #ECECEC; }
 table.grid tbody tr.nostock, table.grid tbody tr.nostock:hover { background: var(--rojo); color: #fff; }
 table.grid tbody tr.sel, table.grid tbody tr.sel:hover { background: var(--celeste); color: #fff; }
 table.grid tbody tr.sel .tag { background: rgba(0,0,0,.35); }
@@ -155,7 +157,7 @@ tr.sel .st { background: rgba(255,255,255,.25); color: #fff; }
   align-items: center; transition: box-shadow .15s, transform .15s; border-top: 3px solid var(--celeste);
 }
 .card:hover { box-shadow: 0 6px 16px rgba(0,0,0,.1); transform: translateY(-2px); }
-.card .ci { width: 44px; height: 44px; border-radius: 10px; background: #EAF7FC; color: var(--celeste); display: flex; align-items: center; justify-content: center; }
+.card .ci { width: 44px; height: 44px; border-radius: 10px; background: #F0F0F0; color: var(--celeste); display: flex; align-items: center; justify-content: center; }
 .card .ci i { width: 24px; height: 24px; }
 .card .ct { font-weight: 500; font-size: 15px; }
 .card .cs { color: var(--gris); font-size: 12px; margin-top: 2px; }
@@ -183,7 +185,7 @@ tr.sel .st { background: rgba(255,255,255,.25); color: #fff; }
 .side-head .icon-btn { color: #fff; }
 .side-body { flex: 1; overflow: auto; }
 .notif { padding: 10px 14px; border-bottom: 1px solid #eee; cursor: pointer; }
-.notif:hover { background: #F5FBFE; }
+.notif:hover { background: #F5F5F5; }
 .notif .nt { font-weight: 500; font-size: 12.5px; display: flex; gap: 6px; align-items: center; }
 .notif .nd { color: var(--gris); font-size: 11.5px; margin-top: 2px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--celeste); flex: 0 0 8px; }
@@ -192,7 +194,7 @@ tr.sel .st { background: rgba(255,255,255,.25); color: #fff; }
 /* ---------------- BARRA INFERIOR ---------------- */
 #bottombar {
   flex: 0 0 var(--bottom-h); height: var(--bottom-h); display: flex; align-items: center; justify-content: space-between;
-  background: #EEEEEE; border-top: 1px solid #D5D5D5; padding: 0 10px; gap: 10px; z-index: 25;
+  background: #E5E5E5; border-top: 1px solid #D0D0D0; padding: 0 10px; gap: 10px; z-index: 25;
 }
 .bb-left, .bb-right { display: flex; align-items: center; gap: 6px; }
 .bb-left { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -200,7 +202,7 @@ tr.sel .st { background: rgba(255,255,255,.25); color: #fff; }
 .search { position: relative; display: flex; align-items: center; }
 .search i { position: absolute; left: 8px; color: #999; width: 16px; height: 16px; pointer-events: none; }
 .search input { width: 220px; height: 30px; border: 1px solid #CFCFCF; border-radius: 3px; padding: 0 8px 0 30px; background: #fff; outline: none; }
-.search input:focus { border-color: var(--celeste); box-shadow: 0 0 0 2px rgba(51,181,229,.15); }
+.search input:focus { border-color: var(--celeste); box-shadow: 0 0 0 2px rgba(107,114,128,.2); }
 .plus-btn { width: 30px; height: 30px; border-radius: 3px; border: 0; background: var(--celeste); color: #fff; display: flex; align-items: center; justify-content: center; flex: 0 0 30px; }
 .plus-btn:hover { background: var(--celeste-dark); }
 .txt-btn {
@@ -223,7 +225,7 @@ tr.sel .st { background: rgba(255,255,255,.25); color: #fff; }
   z-index: 300; padding: 4px 0; min-width: 210px;
 }
 .popmenu a { display: block; padding: 9px 14px; cursor: pointer; font-size: 13px; }
-.popmenu a:hover { background: #EAF7FC; color: var(--celeste-dark); }
+.popmenu a:hover { background: #F0F0F0; color: var(--celeste-dark); }
 .popmenu a.dis { color: #bbb; pointer-events: none; }
 .popmenu .ph { padding: 6px 14px; font-size: 11px; color: #999; text-transform: uppercase; }
 .popmenu .frm { padding: 8px 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -290,7 +292,7 @@ fieldset.green select { width: 100%; height: 30px; border: 1px solid #CFCFCF; bo
 .acl div { padding: 7px 10px; cursor: pointer; font-size: 12.5px; color: #222; border-bottom: 1px solid #f2f2f2; }
 .acl div small { display: block; color: #999; font-size: 11px; }
 .acl div.hl, .acl div:hover { background: var(--celeste); color: #fff; }
-.acl div.hl small, .acl div:hover small { color: #E5F6FD; }
+.acl div.hl small, .acl div:hover small { color: #E5E5E5; }
 .items-wrap { border: 1px solid #ddd; height: 170px; overflow: auto; }
 .items-wrap table.grid tbody td { height: 30px; }
 .items-wrap table.grid thead th { height: 28px; cursor: default; }
@@ -299,7 +301,7 @@ fieldset.green select { width: 100%; height: 30px; border: 1px solid #CFCFCF; bo
 .items-foot .vs { color: var(--celeste); font-weight: 700; cursor: pointer; }
 .totals { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid #ddd; border-radius: 3px; margin-bottom: 10px; }
 .totals > div { padding: 6px 10px; border-right: 1px solid #eee; }
-.totals > div:last-child { border-right: 0; background: #EAF7FC; }
+.totals > div:last-child { border-right: 0; background: #F0F0F0; }
 .totals small { display: block; color: #777; font-size: 11px; }
 .totals b { display: block; text-align: right; font-size: 14px; font-weight: 500; margin-top: 2px; }
 .totals .tt b { font-size: 18px; color: var(--celeste-dark); font-weight: 700; }
@@ -335,7 +337,7 @@ h4.sec { margin: 16px 0 6px; font-weight: 500; color: #555; font-size: 13px; tex
   }
   #tabs.open { display: flex; }
   .tab { padding: 12px 18px; border-bottom: 1px solid #eee; border-left: 3px solid transparent; margin: 0; }
-  .tab.active { border-bottom-color: #eee; border-left-color: var(--celeste); background: #F3FBFE; }
+  .tab.active { border-bottom-color: #eee; border-left-color: var(--celeste); background: #F3F4F6; }
   .only-mobile { display: inline; }
   .brand { min-width: 0; }
   .search input { width: 150px; }
@@ -374,17 +376,17 @@ h4.sec { margin: 16px 0 6px; font-weight: 500; color: #555; font-size: 13px; tex
 .btn.nav + .btn:not(.nav) { margin-left: auto; }
 
 /* Login */
-#login { position: fixed; inset: 0; z-index: 500; background: linear-gradient(135deg, #33B5E5 0%, #1E9BCB 100%); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#login { position: fixed; inset: 0; z-index: 500; background: linear-gradient(135deg, #1F1F1F 0%, #111111 60%, #2B2B2B 100%); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .login-box { background: #fff; border-radius: 8px; box-shadow: 0 20px 50px rgba(0,0,0,.25); width: 380px; max-width: 100%; padding: 28px 26px; text-align: center; }
-.login-box .logo { width: 54px; height: 54px; }
+.login-box .logo { width: 84px; height: 84px; border-radius: 14px; margin: 0 auto; }
 .login-company { font-weight: 700; font-size: 20px; margin-top: 8px; }
 .login-sub { color: var(--gris); font-size: 12px; margin-bottom: 20px; }
 .login-sub .stars { color: #F5B400; }
 .login-label { text-align: left; font-size: 12px; color: #777; margin-bottom: 6px; }
 .login-users { display: flex; flex-direction: column; gap: 8px; }
 .login-user { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 2px solid #E3E3E3; border-radius: 6px; background: #fff; text-align: left; }
-.login-user:hover { border-color: #9FDFF7; }
-.login-user.on { border-color: var(--celeste); background: #F1FAFE; }
+.login-user:hover { border-color: #B8BCC4; }
+.login-user.on { border-color: var(--celeste); background: #F3F4F6; }
 .login-user b { display: block; font-size: 14px; font-weight: 500; }
 .login-user small { color: #888; font-size: 11.5px; }
 .login-pin { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; text-align: left; }
@@ -443,3 +445,8 @@ h4.sec { margin: 16px 0 6px; font-weight: 500; color: #555; font-size: 13px; tex
   .cierre-title { grid-column: 1 / -1; }
   .cierre-res { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Tema gris: estrellas y detalles */
+.brand-sub .stars, .login-sub .stars { color: #6B7280; }
+.round-btn.blue { background: #6B7280; }
+#header { border-bottom-color: #6B7280; }
