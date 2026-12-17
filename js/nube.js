@@ -111,6 +111,7 @@ async function nubeDespuesDeLogin(user) {
   sessionUser = { id: perfil.id, nombre: perfil.nombre || perfil.email, rol: perfil.rol, usuario: perfil.email };
   CONFIG.usuario = sessionUser.nombre;
   NUBE.activa = true;
+  saveDB(); // sube cualquier dato convertido al formato nuevo
   applyBranding(); applyRole();
   nubeSuscribir();
   if (perfil.rol === 'admin') nubeCargarActividad();
@@ -257,6 +258,7 @@ function nubeCambioRemoto(p) {
     const arr = db[r.coleccion]; const ex = arr.find((x) => x.id === r.id);
     if (ex) { Object.keys(ex).forEach((x) => { if (!(x in r.data)) delete ex[x]; }); Object.assign(ex, r.data); } else arr.push(r.data);
   }
+  if (r.coleccion === 'caja' && ('tarjetas' in (r.data || {}) || 'retenc' in (r.data || {}))) { migrarCaja(); saveDB(); }
   nubeRefrescar();
 }
 

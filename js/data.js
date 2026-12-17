@@ -142,9 +142,9 @@ function generateSampleData() {
       saldo: cc && !pagado ? total : 0, obs: '', items, entrega: 'Entrega total SIN Remito (Mueve Stock)', ts, vendedor: 'Administrativo', cargadoPor: 'Administrativo', sucursal: 'SUR', canal: 'Mostrador' });
     if (!cc) {
       const ef = cond.startsWith('Contado') ? total : 0;
-      db.caja.push({ id: id(), ts, fecha, movimiento: 'Venta', tercero: cli.nombre, comprobante, obs: '', efectivo: ef, valores: 0, bancos: 0, tarjetas: total - ef, retenc: 0 });
+      db.caja.push({ id: id(), ts, fecha, movimiento: 'Venta', tercero: cli.nombre, comprobante, obs: '', efectivo: ef, valores: 0, bancos: 0, debito: cond === 'Tarjeta Débito' ? total : 0, credito: cond === 'Tarjeta Crédito' ? total : 0 });
     } else if (pagado) {
-      db.caja.push({ id: id(), ts, fecha, movimiento: 'Cobranza', tercero: cli.nombre, comprobante, obs: 'Cobro cta. cte.', efectivo: total, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 });
+      db.caja.push({ id: id(), ts, fecha, movimiento: 'Cobranza', tercero: cli.nombre, comprobante, obs: 'Cobro cta. cte.', efectivo: total, valores: 0, bancos: 0, debito: 0, credito: 0 });
     }
     items.forEach((it) => db.stock.push({ id: id(), fecha, productoId: it.productoId, producto: it.desc, tipo: 'Egreso por Venta', cantidad: -it.cant, sucursal: 'SUR', comprobante, usuario: 'Administrativo' }));
   });

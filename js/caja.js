@@ -1,12 +1,39 @@
 /* =========================================================
    CAJA: período, recibos, pagos, operaciones y CIERRE DIARIO
    ========================================================= */
-const MEDIOS = [['efectivo', 'Efectivo'], ['valores', 'Valores'], ['bancos', 'Bancos'], ['retenc', 'Retenciones'], ['tarjetas', 'Tarjetas']];
+const MEDIOS = [['efectivo', 'Efectivo'], ['valores', 'Valores'], ['bancos', 'Bancos'], ['debito', 'T. Débito'], ['credito', 'T. Crédito']];
+const movVacio = () => ({ efectivo: 0, valores: 0, bancos: 0, debito: 0, credito: 0 });
+// Medio de caja según la condición de venta
+function movVenta(cond, total) {
+  const m = movVacio();
+  if (cond === 'Tarjeta Débito') m.debito = total;
+  else if (cond === 'Tarjeta Crédito') m.credito = total;
+  else m.efectivo = total; // Contado Efectivo / Contado Mixto
+  return m;
+}
+// Pasa los datos viejos (columna "tarjetas" y "retenc") al formato nuevo
+function migrarCaja() {
+  let cambios = 0;
+  const condDe = {}; (db.ventas || []).forEach((v) => { condDe[v.comprobante] = v.condicion; });
+  (db.caja || []).forEach((r) => {
+    if ('tarjetas' in r || 'retenc' in r || !('debito' in r)) {
+      const t = r.tarjetas || 0, re = r.retenc || 0;
+      r.debito = r.debito || 0; r.credito = r.credito || 0;
+      if (t) { if (condDe[r.comprobante] === 'Tarjeta Débito') r.debito += t; else r.credito += t; }
+      if (re) r.valores = (r.valores || 0) + re;
+      delete r.tarjetas; delete r.retenc; cambios++;
+    }
+  });
+  const fix = (o) => { if (!o) return; if ('tarjetas' in o || 'retenc' in o) { o.debito = o.debito || 0; o.credito = (o.credito || 0) + (o.tarjetas || 0); o.valores = (o.valores || 0) + (o.retenc || 0); delete o.tarjetas; delete o.retenc; } };
+  (db.cierres || []).forEach((c) => { fix(c.saldosIniciales); fix(c.saldosAlCierre); fix(c.saldosFinales); if (c.resumen) fix(c.resumen.mov);
+    if (c.reset && 'tarjetas' in c.reset) { c.reset.debito = c.reset.credito = c.reset.tarjetas; delete c.reset.tarjetas; delete c.reset.retenc; } });
+  return cambios;
+}
 const movTs = (r) => r.ts || `${r.fecha}T00:00:00`;
 const movTotal = (r) => MEDIOS.reduce((s, [k]) => s + (r[k] || 0), 0);
 function ultimoCierre() { return db.cierres.length ? db.cierres.reduce((a, b) => (a.ts > b.ts ? a : b)) : null; }
 function saldosCaja(hastaTs) {
-  const t = { efectivo: 0, valores: 0, bancos: 0, retenc: 0, tarjetas: 0 };
+  const t = movVacio();
   db.caja.forEach((r) => { if (!hastaTs || movTs(r) <= hastaTs) MEDIOS.forEach(([k]) => { t[k] += r[k] || 0; }); });
   t.total = MEDIOS.reduce((s, [k]) => s + t[k], 0);
   return t;
@@ -40,7 +67,9 @@ function cajaButtons() {
       { label: 'Gastos varios (luz, limpieza, etc.)', fn: () => movCaja({ titulo: 'Gasto', movimiento: 'Gasto', signo: -1, tercero: 'Concepto / proveedor' }) }
     ] },
     { label: 'Valores', fn: () => resumenMedio('valores', 'Valores (cheques / e-cheq)') },
-    { label: 'Tarjetas', fn: () => resumenMedio('tarjetas', 'Tarjetas y transferencias') }
+    { label: 'Tarjetas', menuTitle: 'Tarjetas', menu: () => [
+      { label: 'Tarjeta de débito', fn: () => resumenMedio('debito', 'Tarjeta de débito') },
+      { label: 'Tarjeta de crédito', fn: () => resumenMedio('credito', 'Tarjeta de crédito') }] }
   ];
 }
 
@@ -65,7 +94,7 @@ function movCaja({ titulo, movimiento, signo, tercero, comprobante = 'Comprobant
         if (!window.confirm(`El efectivo en caja es ${fmtMoney(saldosCaja().efectivo)} y estás sacando ${fmtMoney(imp)}. ¿Registrar igual?`)) return false;
       }
       const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: $('#mcF', ov).value || todayISO(), movimiento: s < 0 && signo === 0 ? 'Ajuste de caja (−)' : movimiento,
-        tercero: $('#mcT', ov).value.trim().toUpperCase(), comprobante: $('#mcC', ov).value.trim(), obs: $('#mcO', ov).value.trim(), efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
+        tercero: $('#mcT', ov).value.trim().toUpperCase(), comprobante: $('#mcC', ov).value.trim(), obs: $('#mcO', ov).value.trim(), efectivo: 0, valores: 0, bancos: 0, debito: 0, credito: 0 };
       r[medio] = s * imp;
       db.caja.push(r); logAct('Caja', movimiento, `${r.tercero || '-'} · ${fmtMoney(s * imp)} (${medio})${r.obs ? ' · ' + r.obs : ''}`); saveDB(); renderGrid(); toast(`${titulo}: ${fmtMoney(s * imp)} registrado`);
     } }],
@@ -79,7 +108,7 @@ function reciboCliente() {
   openModal({ title: 'Recibo de cobro', body: `<div class="form-grid">
     <label class="fld full">Cliente<select id="rcC">${deudores.map((c) => `<option value="${c.id}">${esc(c.nombre)} — debe ${fmtMoney(c.saldo)}</option>`).join('')}</select></label>
     <label class="fld">Importe<input id="rcI" class="num" value="${fmtNum(deudores[0].saldo)}"></label>
-    <label class="fld">Medio<select id="rcM"><option value="efectivo">Efectivo</option><option value="bancos">Transferencia / Bancos</option><option value="tarjetas">Tarjeta</option><option value="valores">Cheque / Valores</option></select></label></div>`,
+    <label class="fld">Medio<select id="rcM"><option value="efectivo">Efectivo</option><option value="bancos">Transferencia / Bancos</option><option value="debito">Tarjeta de débito</option><option value="credito">Tarjeta de crédito</option><option value="valores">Cheque / Valores</option></select></label></div>`,
     buttons: [{ label: 'Cancelar' }, { label: 'Registrar cobro', cls: 'primary', fn: (ov) => {
       const c = findCliente($('#rcC', ov).value); const imp = parseNum($('#rcI', ov).value);
       if (!c || imp <= 0 || imp > c.saldo + 0.001) { toast('Importe inválido (no puede superar la deuda).'); return false; }
@@ -110,7 +139,7 @@ function resumenPeriodo(desdeTs, hastaTs) {
   const porCond = {}; ventas.forEach((v) => { porCond[v.condicion] = porCond[v.condicion] || { n: 0, t: 0 }; porCond[v.condicion].n++; porCond[v.condicion].t += v.total; });
   const porMov = {}; movs.forEach((r) => { porMov[r.movimiento] = (porMov[r.movimiento] || 0) + movTotal(r); });
   const porVend = {}; ventas.forEach((v) => { const k = v.vendedor || v.cargadoPor || '-'; porVend[k] = (porVend[k] || 0) + v.total; });
-  const mov = { efectivo: 0, valores: 0, bancos: 0, retenc: 0, tarjetas: 0 };
+  const mov = movVacio();
   movs.forEach((r) => MEDIOS.forEach(([k]) => { mov[k] += r[k] || 0; }));
   return { cantVentas: ventas.length, totalVentas: ventas.reduce((s, v) => s + v.total, 0), porCond, porMov, porVend, mov, cantMovs: movs.length,
     ingresos: movs.reduce((s, r) => s + Math.max(0, movTotal(r)), 0), egresos: movs.reduce((s, r) => s + Math.min(0, movTotal(r)), 0) };
@@ -120,11 +149,11 @@ function openCierreCaja() {
   const ult = ultimoCierre();
   const now = nowISO();
   const actual = saldosCaja();
-  const prev = ult ? ult.saldosFinales : { efectivo: 0, valores: 0, bancos: 0, retenc: 0, tarjetas: 0, total: 0 };
+  const prev = ult ? ult.saldosFinales : { ...movVacio(), total: 0 };
   const res = resumenPeriodo(ult && ult.ts, now);
   const fila = (o, id) => MEDIOS.map(([k, l]) => `<label class="fld">${l}<input class="num" readonly value="${fmtNum(o[k] || 0)}" ${id ? `id="${id}_${k}"` : ''}></label>`).join('') + `<label class="fld">Total<input class="num" readonly value="${fmtNum(o.total || 0)}"></label>`;
   const radios = MEDIOS.map(([k, l]) => {
-    const def = k === 'tarjetas' || k === 'bancos' || k === 'valores' ? 'si' : 'no';
+    const def = k === 'efectivo' ? 'no' : 'si';
     return `<div class="fld">${l}<div class="radios"><label><input type="radio" name="rz_${k}" value="si" ${def === 'si' ? 'checked' : ''}> Si</label><label><input type="radio" name="rz_${k}" value="no" ${def === 'no' ? 'checked' : ''}> No</label></div></div>`;
   }).join('') + '<div class="fld">Total<div class="radios"><label><input type="radio" name="rz_all" value="si"> Si</label><label><input type="radio" name="rz_all" value="no" checked> No</label></div></div>';
 
@@ -168,7 +197,7 @@ function confirmarCierre(ov, ult, prev) {
   const reset = {}; MEDIOS.forEach(([k]) => { reset[k] = $(`input[name="rz_${k}"]:checked`, ov).value === 'si'; });
   const contado = $('#ciCont', ov).value.trim() ? parseNum($('#ciCont', ov).value) : null;
   // Movimiento de cierre que pone a 0 los medios elegidos
-  const mov = { id: newId(), ts, usuario: CONFIG.usuario, fecha, movimiento: 'Cierre de Caja', tercero: '', comprobante: 'CIERRE ' + pad(db.cierres.length + 1, 6), obs: 'Saldo puesto a 0 / retiro', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
+  const mov = { id: newId(), ts, usuario: CONFIG.usuario, fecha, movimiento: 'Cierre de Caja', tercero: '', comprobante: 'CIERRE ' + pad(db.cierres.length + 1, 6), obs: 'Saldo puesto a 0 / retiro', efectivo: 0, valores: 0, bancos: 0, debito: 0, credito: 0 };
   let any = false;
   MEDIOS.forEach(([k]) => { if (reset[k] && Math.abs(saldos[k]) > 0.004) { mov[k] = -saldos[k]; any = true; } });
   if (any) db.caja.push(mov);
@@ -188,10 +217,10 @@ function confirmarCierre(ov, ult, prev) {
 function listadoCierres() {
   const rows = db.cierres.slice().sort((a, b) => b.ts.localeCompare(a.ts));
   const { ov } = openModal({ title: 'Listado de Cierres de Caja', cls: 'wide', body: `
-    <div class="items-wrap" style="height:auto;max-height:420px"><table class="grid"><thead><tr><th>N°</th><th>Fecha / Hora</th><th>Usuario</th><th class="r">Ventas</th><th class="r">Total vendido</th><th class="r">Efectivo</th><th class="r">Tarjetas</th><th class="r">Bancos</th><th class="r">Total caja</th><th class="r">Diferencia</th><th></th></tr></thead><tbody>
+    <div class="items-wrap" style="height:auto;max-height:420px"><table class="grid"><thead><tr><th>N°</th><th>Fecha / Hora</th><th>Usuario</th><th class="r">Ventas</th><th class="r">Total vendido</th><th class="r">Efectivo</th><th class="r">T. Débito</th><th class="r">T. Crédito</th><th class="r">Bancos</th><th class="r">Total caja</th><th class="r">Diferencia</th><th></th></tr></thead><tbody>
     ${rows.map((c) => `<tr><td>${c.numero}</td><td>${fmtDateTime(c.ts)}</td><td>${esc(c.usuario)}</td><td class="r">${c.resumen.cantVentas}</td><td class="r">${fmtMoney(c.resumen.totalVentas)}</td>
-      <td class="r">${fmtMoney(c.saldosAlCierre.efectivo)}</td><td class="r">${fmtMoney(c.saldosAlCierre.tarjetas)}</td><td class="r">${fmtMoney(c.saldosAlCierre.bancos)}</td><td class="r">${fmtMoney(c.saldosAlCierre.total)}</td>
-      <td class="r">${c.diferencia == null ? '-' : fmtMoney(c.diferencia)}</td><td class="c"><button class="btn" data-vc="${c.id}">Ver / Imprimir</button></td></tr>`).join('') || '<tr><td colspan="11" class="muted" style="text-align:center">Todavía no hay cierres. Usá Operaciones → Cierre de Caja.</td></tr>'}
+      <td class="r">${fmtMoney(c.saldosAlCierre.efectivo)}</td><td class="r">${fmtMoney(c.saldosAlCierre.debito || 0)}</td><td class="r">${fmtMoney(c.saldosAlCierre.credito || 0)}</td><td class="r">${fmtMoney(c.saldosAlCierre.bancos)}</td><td class="r">${fmtMoney(c.saldosAlCierre.total)}</td>
+      <td class="r">${c.diferencia == null ? '-' : fmtMoney(c.diferencia)}</td><td class="c"><button class="btn" data-vc="${c.id}">Ver / Imprimir</button></td></tr>`).join('') || '<tr><td colspan="12" class="muted" style="text-align:center">Todavía no hay cierres. Usá Operaciones → Cierre de Caja.</td></tr>'}
     </tbody></table></div>`, buttons: [{ label: 'Cerrar', cls: 'primary' }] });
   $$('[data-vc]', ov).forEach((b) => b.onclick = () => verCierre(db.cierres.find((c) => c.id === b.dataset.vc)));
 }

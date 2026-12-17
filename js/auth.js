@@ -22,6 +22,7 @@ function ensureDB() {
   if (!db.config || typeof db.config !== 'object') db.config = {};
   if (!db.seq) db.seq = { venta: 376281, presupuesto: 1200, compra: 5400 };
   ['clientes', 'productos', 'ventas', 'caja', 'compras', 'stock', 'presupuestos'].forEach((k) => { if (!Array.isArray(db[k])) db[k] = []; });
+  if (typeof migrarCaja === 'function') migrarCaja();
   db.productos.forEach((p) => { if (p.costo == null) p.costo = Math.round((p.precio || 0) / 1.21 * 0.62); });
   Object.assign(CONFIG, db.config);
   if (db.config.apariencia && !(typeof NUBE !== 'undefined' && NUBE.client)) aplicarApariencia(db.config.apariencia);

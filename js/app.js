@@ -194,9 +194,9 @@ const MODULES = {
       { k: 'efectivo', l: 'Efectivo', a: 'r', money: true, total: true },
       { k: 'valores', l: 'Valores', a: 'r', money: true, total: true },
       { k: 'bancos', l: 'Bancos', a: 'r', money: true, total: true },
-      { k: 'tarjetas', l: 'Tarjetas', a: 'r', money: true, total: true },
-      { k: 'retenc', l: 'Retenc.', a: 'r', money: true, total: true },
-      { k: 'total', l: 'Total', a: 'r', money: true, total: true, get: (r) => r.efectivo + r.valores + r.bancos + r.tarjetas + r.retenc }
+      { k: 'debito', l: 'T. Débito', a: 'r', money: true, total: true, get: (r) => r.debito || 0 },
+      { k: 'credito', l: 'T. Crédito', a: 'r', money: true, total: true, get: (r) => r.credito || 0 },
+      { k: 'total', l: 'Total', a: 'r', money: true, total: true, get: (r) => movTotal(r) }
     ],
     filters: [{ id: 'mov', label: 'Movimiento', options: () => ['Todos', ...[...new Set(db.caja.map((r) => r.movimiento))].sort()], test: (r, v) => v === 'Todos' || r.movimiento === v }],
     saldoBar: true, preFilter: (r) => cajaPeriodoTest(r),
@@ -313,7 +313,7 @@ function recDesc(mod, r) {
   if (!r) return '';
   if (mod === 'clientes') return `${r.nombre}${r.doc ? ' · ' + r.doc : ''}`;
   if (mod === 'productos') return `${r.nombre} · ${fmtMoney(r.precio)} · stock ${fmtNum(r.stkSuc)}`;
-  if (mod === 'caja') return `${r.movimiento} · ${r.tercero || '-'} · ${fmtMoney((r.efectivo || 0) + (r.valores || 0) + (r.bancos || 0) + (r.tarjetas || 0) + (r.retenc || 0))}`;
+  if (mod === 'caja') return `${r.movimiento} · ${r.tercero || '-'} · ${fmtMoney(movTotal(r))}`;
   if (mod === 'compras') return `${r.proveedor} · ${r.comprobante} · ${fmtMoney(r.total)}`;
   if (mod === 'presupuestos') return `${r.numero} · ${r.cliente} · ${fmtMoney(r.total)}`;
   return r.id;
@@ -350,7 +350,7 @@ const FORMS = {
     { k: 'fecha', l: 'Fecha', type: 'date', def: todayISO },
     { k: 'movimiento', l: 'Movimiento', type: 'select', options: ['Ingreso', 'Egreso'] },
     { k: 'tercero', l: 'Cliente / Proveedor', upper: true }, { k: 'comprobante', l: 'Comprobante' },
-    { k: 'medio', l: 'Medio', type: 'select', options: ['efectivo', 'valores', 'bancos', 'tarjetas', 'retenc'], labels: ['Efectivo', 'Valores', 'Bancos', 'Tarjetas', 'Retenciones'], onlyNew: true },
+    { k: 'medio', l: 'Medio', type: 'select', options: ['efectivo', 'valores', 'bancos', 'debito', 'credito'], labels: ['Efectivo', 'Valores', 'Bancos', 'Tarjeta de débito', 'Tarjeta de crédito'], onlyNew: true },
     { k: 'importe', l: 'Importe', type: 'money', req: true, onlyNew: true }, { k: 'obs', l: 'Observaciones', full: true }] }
 };
 
@@ -374,7 +374,7 @@ function renderHome() {
   const vHoy = db.ventas.filter((v) => v.fecha === hoy && !v.anulada);
   const mes = db.ventas.filter((v) => v.fecha.slice(0, 7) === hoy.slice(0, 7) && !v.anulada);
   const sinStk = db.productos.filter((p) => p.stkSuc <= 0).length;
-  const cajaTot = db.caja.reduce((s, r) => s + r.efectivo + r.valores + r.bancos + r.tarjetas + r.retenc, 0);
+  const cajaTot = db.caja.reduce((s, r) => s + movTotal(r), 0);
   $('#view').innerHTML = `
     <div class="home">
       <h1>Bienvenido, ${esc(CONFIG.usuario)}</h1>
@@ -456,12 +456,10 @@ function renderGrid() {
 
   let saldoRow = '';
   if (m.saldoBar) {
-    const t = { efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
-    db.caja.forEach((r) => Object.keys(t).forEach((k) => t[k] += r[k] || 0));
-    const total = Object.values(t).reduce((a, b) => a + b, 0);
+    const t = saldosCaja(); const total = t.total;
     saldoRow = `<tr class="saldo-row"><td colspan="${m.columns.length}">CAJA EN PESOS :: SALDOS:
       EFECTIVO:<b>${fmtMoney(t.efectivo)}</b> VALORES:<b>${fmtMoney(t.valores)}</b> BANCOS:<b>${fmtMoney(t.bancos)}</b>
-      TARJETAS:<b>${fmtMoney(t.tarjetas)}</b> RETENCIONES:<b>${fmtMoney(t.retenc)}</b> TOTAL:<b>${fmtMoney(total)}</b></td></tr>`;
+      T. DÉBITO:<b>${fmtMoney(t.debito)}</b> T. CRÉDITO:<b>${fmtMoney(t.credito)}</b> TOTAL:<b>${fmtMoney(total)}</b></td></tr>`;
   }
 
   const thead = `<thead><tr>${m.columns.map((c) => `<th class="${c.a || ''}" data-sort="${c.k}">${esc(c.l)}${s.k === c.k ? `<span class="arr">${s.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('')}</tr>${saldoRow}</thead>`;
@@ -533,7 +531,9 @@ function updateBadges() {
 }
 
 /* ---------------- MENÚS EMERGENTES ---------------- */
-function closeMenus() { $$('.popmenu').forEach((p) => p.remove()); }
+let menuCloser = null;
+function closeMenus() { $$('.popmenu').forEach((p) => p.remove()); if (menuCloser) { document.removeEventListener('click', menuCloser); menuCloser = null; } }
+function armarCierreMenu() { setTimeout(() => { menuCloser = () => closeMenus(); document.addEventListener('click', menuCloser); }, 0); }
 function positionPop(pop, anchor) {
   const r = anchor.getBoundingClientRect();
   document.body.appendChild(pop);
@@ -548,7 +548,7 @@ function showMenu(anchor, items, title) {
   if (title) { const h = document.createElement('div'); h.className = 'pm-title'; h.textContent = title; pop.appendChild(h); }
   items.forEach((it) => { const a = document.createElement('a'); a.textContent = it.label; a.onclick = (e) => { e.stopPropagation(); closeMenus(); it.fn(); }; pop.appendChild(a); });
   positionPop(pop, anchor);
-  setTimeout(() => document.addEventListener('click', closeMenus, { once: true }), 0);
+  armarCierreMenu();
 }
 function openFilterMenu(anchor) {
   closeMenus();
@@ -566,7 +566,7 @@ function openFilterMenu(anchor) {
   const fp = $('#fPesos', pop); if (fp) fp.onchange = () => { state.verEnPesos = fp.checked; renderGrid(); };
   $('#fClear', pop).onclick = () => { state.filters[state.mod] = {}; state.verEnPesos = true; closeMenus(); state.page = 1; renderGrid(); };
   positionPop(pop, anchor);
-  setTimeout(() => document.addEventListener('click', closeMenus, { once: true }), 0);
+  armarCierreMenu();
 }
 
 /* =========================================================
@@ -639,7 +639,7 @@ function openRecordForm(mod, rec) {
 }
 function saveRecord(mod, rec, data) {
   if (mod === 'caja' && !rec) {
-    const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: data.fecha, movimiento: data.movimiento, tercero: data.tercero, comprobante: data.comprobante, obs: data.obs, efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
+    const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: data.fecha, movimiento: data.movimiento, tercero: data.tercero, comprobante: data.comprobante, obs: data.obs, efectivo: 0, valores: 0, bancos: 0, debito: 0, credito: 0 };
     r[data.medio] = data.movimiento === 'Egreso' ? -Math.abs(data.importe) : Math.abs(data.importe);
     db.caja.push(r);
   } else if (rec) {
@@ -650,7 +650,7 @@ function saveRecord(mod, rec, data) {
     if (mod === 'productos') { r.actualizado = todayISO(); if (!r.codInt) r.codInt = String(1000 + db.productos.length * 7); if (!r.stkTotal) r.stkTotal = r.stkSuc; }
     if (mod === 'compras') {
       db.seq.compra++;
-      if (r.pagarCaja && r.condicion !== 'Cuenta Corriente') db.caja.push({ id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: r.fecha, movimiento: 'Pago a proveedor', tercero: r.proveedor, comprobante: r.comprobante, obs: '', efectivo: r.condicion === 'Contado' ? -r.total : 0, valores: 0, bancos: r.condicion === 'Transferencia' ? -r.total : 0, tarjetas: 0, retenc: 0 });
+      if (r.pagarCaja && r.condicion !== 'Cuenta Corriente') db.caja.push({ id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: r.fecha, movimiento: 'Pago a proveedor', tercero: r.proveedor, comprobante: r.comprobante, obs: '', efectivo: r.condicion === 'Contado' ? -r.total : 0, valores: 0, bancos: r.condicion === 'Transferencia' ? -r.total : 0, debito: 0, credito: 0 });
       delete r.pagarCaja;
     }
     if (mod === 'presupuestos') { db.seq.presupuesto++; const c = db.clientes.find((x) => x.nombre === r.cliente); r.clienteId = c ? c.id : null; }
@@ -856,8 +856,7 @@ function openAltaVenta(pre = {}) {
       items: v.items.map((i) => { const p = i.productoId && findProducto(i.productoId); return { ...i, codigo: p ? p.codInt : '', marca: p ? p.marca : '', costo: p ? (p.costo || 0) : 0 }; }), gravado: t.grav, iva21: t.i21, iva105: t.i105, exento: t.exe, percep: t.perc, recargo: t.recAmt };
     if (cond === 'Cuenta Corriente') { venta.saldo = venta.total; cli.saldo = (cli.saldo || 0) + venta.total; }
     else {
-      const ef = cond.startsWith('Contado') ? venta.total : 0;
-      db.caja.push({ id: newId(), ts: venta.ts, usuario: CONFIG.usuario, fecha, movimiento: 'Venta', tercero: venta.cliente, comprobante, obs: venta.obs, efectivo: ef, valores: 0, bancos: 0, tarjetas: venta.total - ef, retenc: 0 });
+      db.caja.push({ id: newId(), ts: venta.ts, usuario: CONFIG.usuario, fecha, movimiento: 'Venta', tercero: venta.cliente, comprobante, obs: venta.obs, ...movVenta(cond, venta.total) });
     }
     if (!entrega.includes('No mueve')) {
       venta.items.forEach((it) => {
@@ -913,7 +912,7 @@ function anularVenta(v, after) {
     if (v.saldo > 0 && cli) cli.saldo = Math.max(0, cli.saldo - v.saldo);
     v.saldo = 0;
     db.caja.filter((c) => c.comprobante === v.comprobante && c.movimiento === 'Venta').forEach((c) => {
-      db.caja.push({ id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Anulación de venta', tercero: v.cliente, comprobante: v.comprobante, obs: 'Anulación de venta', efectivo: -c.efectivo, valores: -c.valores, bancos: -c.bancos, tarjetas: -c.tarjetas, retenc: -c.retenc });
+      db.caja.push({ id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Anulación de venta', tercero: v.cliente, comprobante: v.comprobante, obs: 'Anulación de venta', ...Object.fromEntries(MEDIOS.map(([k]) => [k, -(c[k] || 0)])) });
     });
     if (!String(v.entrega || '').includes('No mueve')) (v.items || []).forEach((it) => {
       const p = findProducto(it.productoId); if (!p) return;
@@ -926,7 +925,7 @@ function anularVenta(v, after) {
 }
 function pedirImporte(title, max, onOk) {
   openModal({ title, body: `<div class="form-grid"><label class="fld">Importe${max ? ` (máx. ${fmtMoney(max)})` : ''}<input id="impIn" class="num" value="${fmtNum(max || 0)}"></label>
-    <label class="fld">Medio<select id="impMed"><option value="efectivo">Efectivo</option><option value="bancos">Transferencia / Bancos</option><option value="tarjetas">Tarjeta</option></select></label></div>`,
+    <label class="fld">Medio<select id="impMed"><option value="efectivo">Efectivo</option><option value="bancos">Transferencia / Bancos</option><option value="debito">Tarjeta de débito</option><option value="credito">Tarjeta de crédito</option></select></label></div>`,
     buttons: [{ label: 'Cancelar' }, { label: 'Registrar', cls: 'primary', fn: (ov) => {
       const imp = parseNum($('#impIn', ov).value);
       if (imp <= 0 || (max && imp > max + 0.001)) { toast('Importe inválido.'); return false; }
@@ -937,7 +936,7 @@ function cobrarVenta(v) {
   if (v.anulada || !(v.saldo > 0)) { toast('La venta seleccionada no tiene saldo pendiente.'); return; }
   pedirImporte(`Cobro de ${v.comprobante}`, v.saldo, (imp, medio) => {
     v.saldo -= imp; const cli = findCliente(v.clienteId); if (cli) cli.saldo = Math.max(0, cli.saldo - imp);
-    const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Cobranza', tercero: v.cliente, comprobante: v.comprobante, obs: 'Cobro cta. cte.', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
+    const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Cobranza', tercero: v.cliente, comprobante: v.comprobante, obs: 'Cobro cta. cte.', efectivo: 0, valores: 0, bancos: 0, debito: 0, credito: 0 };
     r[medio] = imp; db.caja.push(r); logAct('Caja', 'Cobro de venta', `${v.comprobante} · ${v.cliente} · ${fmtMoney(imp)} (${medio})`); saveDB(); renderGrid(); toast('Cobro registrado en Caja');
   });
 }
@@ -947,7 +946,7 @@ function cobrarCliente(c, imp, medio) {
   c.saldo = Math.max(0, (c.saldo || 0) - imp); let resto = imp;
   db.ventas.filter((v) => v.clienteId === c.id && v.saldo > 0 && !v.anulada).sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach((v) => { const x = Math.min(resto, v.saldo); v.saldo -= x; resto -= x; });
   db.seq.recibo = (db.seq.recibo || 0) + 1;
-  const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Cobranza', tercero: c.nombre, comprobante: 'RC 0001-' + pad(db.seq.recibo, 8), obs: 'Cobro a cuenta', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
+  const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Cobranza', tercero: c.nombre, comprobante: 'RC 0001-' + pad(db.seq.recibo, 8), obs: 'Cobro a cuenta', efectivo: 0, valores: 0, bancos: 0, debito: 0, credito: 0 };
   r[medio] = imp; db.caja.push(r); logAct('Caja', 'Recibo de cobro', `${c.nombre} · ${fmtMoney(imp)} (${medio})`); saveDB();
 }
 function clientesOps() {
