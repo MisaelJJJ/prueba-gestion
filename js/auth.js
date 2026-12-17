@@ -73,12 +73,13 @@ function showLogin() {
         <button class="login-user" data-u="${u.id}"><span class="avatar"><i data-icon="user"></i></span>
         <span><b>${esc(u.nombre)}</b><small>${esc(ROLES[u.rol] || u.rol)}</small></span></button>`).join('')}</div>
       <form id="loginForm" class="login-pin hidden" autocomplete="off">
-        <label class="fld">PIN de <b id="loginName"></b><input id="loginPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></label>
+        <label class="fld">PIN de <b id="loginName"></b><span class="pass-wrap"><input id="loginPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><button type="button" class="ojo" data-ojo="loginPin" title="Mostrar PIN" aria-label="Mostrar PIN">${typeof OJO_SVG !== 'undefined' ? OJO_SVG : '👁'}</button></span></label>
         <button class="btn primary" type="submit">Ingresar</button>
         <div class="login-err" id="loginErr"></div>
       </form>
     </div>`;
   hydrateIcons(el);
+  if (typeof activarOjos === 'function') activarOjos(el);
   $$('.login-user', el).forEach((b) => b.onclick = () => {
     elegido = db.usuarios.find((u) => u.id === b.dataset.u);
     $$('.login-user', el).forEach((x) => x.classList.toggle('on', x === b));

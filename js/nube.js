@@ -14,6 +14,17 @@ function nubeConfigurada() { return typeof SUPABASE_CONFIG !== 'undefined' && !!
 const localISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1, 2)}-${pad(d.getDate(), 2)}T${pad(d.getHours(), 2)}:${pad(d.getMinutes(), 2)}:${pad(d.getSeconds(), 2)}`;
 
 /* ---------------- Pantallas de ingreso ---------------- */
+const OJO_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const OJO_TACHADO_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.1 10.1 0 0112 20c-7 0-11-8-11-8a18.5 18.5 0 015.1-5.9M9.9 4.2A9.1 9.1 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M14.1 14.1a3 3 0 11-4.2-4.2"/><path d="M1 1l22 22"/></svg>';
+function activarOjos(root) {
+  $$('[data-ojo]', root).forEach((b) => b.onclick = () => {
+    const inp = $('#' + b.dataset.ojo, root); const ver = inp.type === 'password';
+    inp.type = ver ? 'text' : 'password';
+    b.innerHTML = ver ? OJO_TACHADO_SVG : OJO_SVG;
+    b.title = ver ? 'Ocultar contraseña' : 'Mostrar contraseña'; b.setAttribute('aria-label', b.title);
+    inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch (e) {}
+  });
+}
 function nubePantalla(html) {
   const el = $('#login'); el.classList.remove('hidden');
   el.innerHTML = `<div class="login-box">
@@ -32,11 +43,12 @@ function nubeMostrarLogin(modo = 'login', aviso = '') {
       <div class="login-label" style="margin:0">${reg ? 'Crear cuenta nueva' : 'Ingresá con tu cuenta'}</div>
       ${reg ? '<label class="fld">Nombre (se muestra en ventas y tickets)<input id="nbNombre" autocomplete="name" required></label>' : ''}
       <label class="fld">Email<input id="nbEmail" type="email" autocomplete="username" required></label>
-      <label class="fld">Contraseña${reg ? ' (mínimo 6 caracteres)' : ''}<input id="nbPass" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="6"></label>
+      <label class="fld">Contraseña${reg ? ' (mínimo 6 caracteres)' : ''}<span class="pass-wrap"><input id="nbPass" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="6"><button type="button" class="ojo" data-ojo="nbPass" title="Mostrar contraseña" aria-label="Mostrar contraseña">${OJO_SVG}</button></span></label>
       <button class="btn primary" type="submit">${reg ? 'Crear cuenta' : 'Ingresar'}</button>
       <div class="login-err" id="nbErr">${esc(aviso)}</div>
       <a class="login-link" id="nbToggle">${reg ? '¿Ya tenés cuenta? Ingresar' : '¿Sos nuevo? Crear cuenta'}</a>
     </form>`);
+  activarOjos(el);
   $('#nbToggle', el).onclick = () => nubeMostrarLogin(reg ? 'login' : 'registro');
   $('#nbForm', el).onsubmit = async (e) => {
     e.preventDefault();
