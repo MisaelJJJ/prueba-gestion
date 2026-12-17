@@ -83,7 +83,7 @@ function daysBetween(iso) { return Math.round((new Date(todayISO()) - new Date(i
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 const stripTags = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ');
 const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-function newId() { db._idc = (db._idc || 1000) + 1; return 'id' + db._idc; }
+function newId() { return 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
 let toastTimer;
 function toast(msg) {
@@ -106,6 +106,7 @@ function loadDB() {
   saveDB();
 }
 function saveDB() {
+  if (typeof NUBE !== 'undefined' && NUBE.activa) { nubeProgramarGuardado(); return; }
   try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(db)); }
   catch (e) { toast('No se pudo guardar en el navegador (almacenamiento lleno o bloqueado).'); }
 }
@@ -277,10 +278,46 @@ const MODULES = {
       { k: 'obs', l: 'Obs.' }
     ],
     filters: [{ id: 'estado', label: 'Estado', options: ['Todos', 'Pendiente', 'Aprobado', 'Rechazado', 'Vencido'], test: (r, v) => v === 'Todos' || r.estado === v }, periodoFilter],
-    buttons: [{ label: 'Operaciones', menu: () => ['Aprobado', 'Rechazado', 'Pendiente'].map((e) => ({ label: 'Marcar como ' + e, fn: () => withSel('presupuestos', (p) => { p.estado = e; saveDB(); renderGrid(); toast('Presupuesto ' + e.toLowerCase()); }) })) }],
+    buttons: [{ label: 'Operaciones', menu: () => ['Aprobado', 'Rechazado', 'Pendiente'].map((e) => ({ label: 'Marcar como ' + e, fn: () => withSel('presupuestos', (p) => { p.estado = e; logAct('Presupuestos', 'Cambio de estado', `${p.numero} · ${e}`); saveDB(); renderGrid(); toast('Presupuesto ' + e.toLowerCase()); }) })) }],
     onNew: () => openRecordForm('presupuestos'), onEdit: (r) => openRecordForm('presupuestos', r)
   }
 };
+
+/* Registro de actividad (solo administrativo) */
+MODULES.actividad = {
+  title: 'Actividad', icon: 'file', desc: 'Qué hizo cada usuario', adminOnly: true,
+  rows: () => db.actividad || [], defaultSort: { k: 'ts', dir: -1 },
+  columns: [
+    { k: 'ts', l: 'Fecha y hora', render: (r) => fmtDateTime(r.ts) },
+    { k: 'usuario', l: 'Usuario' },
+    { k: 'modulo', l: 'Módulo' },
+    { k: 'accion', l: 'Acción' },
+    { k: 'detalle', l: 'Detalle' }
+  ],
+  filters: [
+    { id: 'usr', label: 'Usuario', options: () => ['Todos', ...[...new Set((db.actividad || []).map((a) => a.usuario))].sort()], test: (r, v) => v === 'Todos' || r.usuario === v },
+    { id: 'mod', label: 'Módulo', options: () => ['Todos', ...[...new Set((db.actividad || []).map((a) => a.modulo))].sort()], test: (r, v) => v === 'Todos' || r.modulo === v },
+    { id: 'per', label: 'Período', options: ['Todo', 'Hoy', 'Últimos 7 días', 'Este mes'], test: (r, v) => periodoFilter.test({ fecha: (r.ts || '').slice(0, 10) }, v) }
+  ],
+  buttons: [{ label: 'Actualizar', fn: () => (typeof NUBE !== 'undefined' && NUBE.activa ? nubeCargarActividad().then(() => renderGrid()) : renderGrid()) }, { label: 'Exportar a CSV (Excel)', fn: () => exportCSV() }],
+  newAdmin: true, onNew: null, onEdit: null
+};
+function logAct(modulo, accion, detalle = '') {
+  const a = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, modulo, accion, detalle: String(detalle).slice(0, 500) };
+  if (!Array.isArray(db.actividad)) db.actividad = [];
+  db.actividad.push(a);
+  if (db.actividad.length > 3000) db.actividad.splice(0, db.actividad.length - 3000);
+  if (typeof NUBE !== 'undefined' && NUBE.activa) nubeRegistrarActividad(a);
+}
+function recDesc(mod, r) {
+  if (!r) return '';
+  if (mod === 'clientes') return `${r.nombre}${r.doc ? ' · ' + r.doc : ''}`;
+  if (mod === 'productos') return `${r.nombre} · ${fmtMoney(r.precio)} · stock ${fmtNum(r.stkSuc)}`;
+  if (mod === 'caja') return `${r.movimiento} · ${r.tercero || '-'} · ${fmtMoney((r.efectivo || 0) + (r.valores || 0) + (r.bancos || 0) + (r.tarjetas || 0) + (r.retenc || 0))}`;
+  if (mod === 'compras') return `${r.proveedor} · ${r.comprobante} · ${fmtMoney(r.total)}`;
+  if (mod === 'presupuestos') return `${r.numero} · ${r.cliente} · ${fmtMoney(r.total)}`;
+  return r.id;
+}
 
 /* Formularios de alta/edición */
 const FORMS = {
@@ -475,6 +512,7 @@ function renderBottomBar() {
   const si = $('#searchInput'); si.value = state.q;
   si.oninput = () => { state.q = si.value; state.page = 1; renderGrid(); };
   si.onkeydown = (e) => { if (e.key === 'Escape') { si.value = ''; si.oninput(); } };
+  if ($('#newBtn') && !m.onNew) $('#newBtn').remove();
   if ($('#newBtn')) $('#newBtn').onclick = () => m.onNew && m.onNew();
   $('#printBtn').onclick = () => window.print();
   $('#filterBtn').onclick = (e) => openFilterMenu(e.currentTarget);
@@ -551,7 +589,7 @@ function openModal({ title, body, wide = false, buttons = [], headIcons = false,
   $('[data-close]', ov).onclick = close;
   const hv = $('[data-hv]', ov); if (hv) hv.onclick = () => toast('Video tutorial: próximamente.');
   const hh = $('[data-hh]', ov); if (hh) hh.onclick = () => openHelp();
-  $$('[data-mb]', ov).forEach((btn) => btn.onclick = () => { const b = buttons[+btn.dataset.mb]; if (b.fn) { if (b.fn(ov, close) !== false) close(); } else close(); });
+  $$('[data-mb]', ov).forEach((btn) => btn.onclick = () => { const b = buttons[+btn.dataset.mb]; if (b.fn) { const res = b.fn(ov, close); if (res && typeof res.then === 'function') { const all = $$('[data-mb]', ov); all.forEach((x) => { x.disabled = true; }); res.then((r) => { all.forEach((x) => { x.disabled = false; }); if (r !== false) close(); }).catch((e) => { all.forEach((x) => { x.disabled = false; }); toast('Error: ' + (e.message || e)); }); } else if (res !== false) close(); } else close(); });
   if (onOpen) onOpen(ov, close);
   return { ov, close };
 }
@@ -582,7 +620,7 @@ function openRecordForm(mod, rec) {
     return `<label class="fld ${f.full ? 'full' : ''}">${esc(f.l)}${f.req ? ' *' : ''}${input}</label>`;
   }).join('')}</div>`;
   const buttons = [];
-  if (!isNew && isAdmin()) buttons.push({ label: 'Eliminar', cls: 'danger', fn: () => { confirmBox('¿Eliminar este registro? Esta acción no se puede deshacer.', () => { const arr = MODULES[mod].rows(); arr.splice(arr.indexOf(rec), 1); saveDB(); renderGrid(); toast('Registro eliminado'); }, 'Eliminar'); } });
+  if (!isNew && isAdmin()) buttons.push({ label: 'Eliminar', cls: 'danger', fn: () => { confirmBox('¿Eliminar este registro? Esta acción no se puede deshacer.', () => { const arr = MODULES[mod].rows(); arr.splice(arr.indexOf(rec), 1); logAct(MODULES[mod].title, 'Eliminación', recDesc(mod, rec)); saveDB(); renderGrid(); toast('Registro eliminado'); }, 'Eliminar'); } });
   buttons.push({ label: 'Cancelar' });
   buttons.push({ label: 'Aceptar', cls: 'primary', fn: (ov) => {
     const data = {};
@@ -619,6 +657,7 @@ function saveRecord(mod, rec, data) {
     MODULES[mod].rows().push(r);
     state.sel[mod] = r.id;
   }
+  logAct(MODULES[mod].title, rec ? 'Modificación' : 'Alta', recDesc(mod, rec || MODULES[mod].rows()[MODULES[mod].rows().length - 1]));
   saveDB(); render(); toast('Guardado correctamente');
 }
 
@@ -712,8 +751,8 @@ function openAltaVenta(pre = {}) {
   const { ov } = openModal({
     title: 'Alta Venta', body, wide: true, headIcons: true,
     buttons: [
-      { label: 'Aceptar y Nuevo', fn: (o) => { if (!aceptar(o)) return false; resetForm(o); return false; } },
-      { label: 'Aceptar', cls: 'primary', fn: (o) => aceptar(o) ? undefined : false }
+      { label: 'Aceptar y Nuevo', fn: async (o) => { if (!(await aceptar(o))) return false; resetForm(o); return false; } },
+      { label: 'Aceptar', cls: 'primary', fn: async (o) => ((await aceptar(o)) ? undefined : false) }
     ]
   });
 
@@ -793,7 +832,7 @@ function openAltaVenta(pre = {}) {
     q('#tI105').textContent = fmtMoney(t.i105); q('#tExe').textContent = fmtMoney(t.exe); q('#tTot').textContent = fmtMoney(t.total);
     q('#avRecGP').value = fmtNum(t.recAmt);
   }
-  function aceptar() {
+  async function aceptar() {
     if (!v.items.length) { toast('Agregá al menos un ítem a la venta.'); return false; }
     const cond = q('#avPago').value;
     if (!v.cliente && q('#avCli').value.trim()) { toast('Elegí un cliente de la lista (o dejá el campo vacío para Consumidor Final).'); return false; }
@@ -803,7 +842,12 @@ function openAltaVenta(pre = {}) {
       if (!cli.ctaHab) { toast('El cliente tiene la cuenta corriente DESHABILITADA.'); return false; }
     }
     const t = calc();
-    const numero = ++db.seq.venta;
+    let numero;
+    const minimo = Math.max(db.seq.venta || 0, ...db.ventas.map((x) => x.numero || 0));
+    if (typeof NUBE !== 'undefined' && NUBE.activa) {
+      try { numero = await nubeSiguienteNumero('venta', minimo); } catch (e) { toast('Sin conexión con el servidor: no se pudo numerar la venta. Probá de nuevo.'); return false; }
+    } else numero = minimo + 1;
+    db.seq.venta = Math.max(db.seq.venta || 0, numero);
     const comprobante = `NDP [X] 0001-${pad(numero, 8)}`;
     const fecha = q('#avFecha').value || todayISO();
     const entrega = q('#avEntrega').value;
@@ -825,6 +869,7 @@ function openAltaVenta(pre = {}) {
     }
     db.ventas.push(venta);
     state.sel.ventas = venta.id;
+    logAct('Ventas', 'Alta de venta', `${comprobante} · ${venta.cliente} · ${cond} · ${fmtMoney(venta.total)}`);
     saveDB();
     toast(`Venta ${comprobante} guardada · ${fmtMoney(venta.total)}`);
     if (state.mod !== 'inicio') renderGrid(); else renderHome();
@@ -875,6 +920,7 @@ function anularVenta(v, after) {
       p.stkSuc += it.cant; p.stkTotal += it.cant;
       db.stock.push({ id: newId(), fecha: todayISO(), productoId: p.id, producto: p.nombre, tipo: 'Reingreso por Anulación', cantidad: it.cant, sucursal: CONFIG.sucursal, comprobante: v.comprobante, usuario: CONFIG.usuario });
     });
+    logAct('Ventas', 'Anulación de venta', `${v.comprobante} · ${v.cliente} · ${fmtMoney(v.total)}`);
     saveDB(); renderGrid(); toast('Venta anulada'); if (after) after();
   }, 'Anular venta');
 }
@@ -892,7 +938,7 @@ function cobrarVenta(v) {
   pedirImporte(`Cobro de ${v.comprobante}`, v.saldo, (imp, medio) => {
     v.saldo -= imp; const cli = findCliente(v.clienteId); if (cli) cli.saldo = Math.max(0, cli.saldo - imp);
     const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Cobranza', tercero: v.cliente, comprobante: v.comprobante, obs: 'Cobro cta. cte.', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
-    r[medio] = imp; db.caja.push(r); saveDB(); renderGrid(); toast('Cobro registrado en Caja');
+    r[medio] = imp; db.caja.push(r); logAct('Caja', 'Cobro de venta', `${v.comprobante} · ${v.cliente} · ${fmtMoney(imp)} (${medio})`); saveDB(); renderGrid(); toast('Cobro registrado en Caja');
   });
 }
 
@@ -902,7 +948,7 @@ function cobrarCliente(c, imp, medio) {
   db.ventas.filter((v) => v.clienteId === c.id && v.saldo > 0 && !v.anulada).sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach((v) => { const x = Math.min(resto, v.saldo); v.saldo -= x; resto -= x; });
   db.seq.recibo = (db.seq.recibo || 0) + 1;
   const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Cobranza', tercero: c.nombre, comprobante: 'RC 0001-' + pad(db.seq.recibo, 8), obs: 'Cobro a cuenta', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
-  r[medio] = imp; db.caja.push(r); saveDB();
+  r[medio] = imp; db.caja.push(r); logAct('Caja', 'Recibo de cobro', `${c.nombre} · ${fmtMoney(imp)} (${medio})`); saveDB();
 }
 function clientesOps() {
   return [
@@ -917,7 +963,7 @@ function clientesOps() {
       if (!c.ctaHab || !(c.saldo > 0)) { toast('El cliente no tiene saldo pendiente.'); return; }
       pedirImporte('Cobro a ' + c.nombre, c.saldo, (imp, medio) => { cobrarCliente(c, imp, medio); renderGrid(); toast('Cobro registrado'); });
     }) },
-    { label: 'Habilitar / Deshabilitar cuenta corriente', admin: true, fn: () => withSel('clientes', (c) => { c.ctaHab = !c.ctaHab; saveDB(); renderGrid(); toast(c.ctaHab ? 'Cuenta corriente habilitada' : 'Cuenta corriente deshabilitada'); }) }
+    { label: 'Habilitar / Deshabilitar cuenta corriente', admin: true, fn: () => withSel('clientes', (c) => { c.ctaHab = !c.ctaHab; logAct('Clientes', c.ctaHab ? 'Habilitó cuenta corriente' : 'Deshabilitó cuenta corriente', c.nombre); saveDB(); renderGrid(); toast(c.ctaHab ? 'Cuenta corriente habilitada' : 'Cuenta corriente deshabilitada'); }) }
   ];
 }
 
@@ -935,6 +981,7 @@ function ajusteStock(prod) {
       if (!cant) { toast('Cantidad inválida.'); return false; }
       p.stkSuc += cant; p.stkTotal += cant; p.actualizado = todayISO();
       db.stock.push({ id: newId(), fecha: todayISO(), productoId: p.id, producto: p.nombre, tipo: 'Ajuste', cantidad: cant, sucursal: CONFIG.sucursal, comprobante: $('#ajM', ov).value.trim() || 'AJUSTE', usuario: CONFIG.usuario });
+      logAct('Stock', 'Ajuste de stock', `${p.nombre} · ${cant > 0 ? '+' : ''}${fmtNum(cant)}`);
       saveDB(); render(); toast('Stock actualizado');
     } }] });
 }
@@ -951,6 +998,7 @@ function actualizarPrecios() {
       const pct = parseNum($('#upP', ov).value), rd = parseInt($('#upR', ov).value, 10);
       if (!pct) { toast('Ingresá un porcentaje.'); return false; }
       rows.forEach((p) => { p.precio = Math.max(rd, Math.round(p.precio * (1 + pct / 100) / rd) * rd); p.actualizado = todayISO(); });
+      logAct('Productos', 'Actualización de precios', `${rows.length} productos · ${fmtNum(pct)} %`);
       saveDB(); renderGrid(); toast(`Precios actualizados (${fmtNum(pct)} %)`);
     } }] });
 }
@@ -1067,7 +1115,8 @@ function applyFontSize() {
   document.documentElement.style.setProperty('--fs', sizes[prefs.fs || 0] + 'px');
 }
 function init() {
-  loadDB();
+  const enNube = typeof nubeConfigurada === 'function' && nubeConfigurada();
+  if (enNube) { db = emptyDB(); ensureDB(); } else loadDB();
   applyBranding();
   hydrateIcons();
   applyFontSize();
@@ -1094,6 +1143,6 @@ function init() {
   $('#helpBtn').onclick = openHelp;
   window.addEventListener('hashchange', () => { const m = location.hash.slice(1); if (m && m !== state.mod) setModule(m); });
 
-  startSession();
+  if (enNube) nubeIniciar(); else startSession();
 }
 document.addEventListener('DOMContentLoaded', init);

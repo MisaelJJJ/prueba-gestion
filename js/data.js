@@ -136,7 +136,8 @@ function generateSampleData() {
     const fecha = daysAgo(dias);
     const cc = cond === 'Cuenta Corriente';
     const pagado = cc && rnd() > 0.5;
-    const ts = `${fecha}T${String(int(9, 20)).padStart(2, '0')}:${String(int(0, 59)).padStart(2, '0')}:00`;
+    let ts = `${fecha}T${String(int(9, 20)).padStart(2, '0')}:${String(int(0, 59)).padStart(2, '0')}:00`;
+    { const n = new Date(); const ahora = `${iso(n)}T${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}:00`; if (ts > ahora) ts = `${fecha}T00:00:00`; }
     db.ventas.push({ id: id(), fecha, clienteId: cli.id, cliente: cli.nombre, numero, comprobante, total, condicion: cond,
       saldo: cc && !pagado ? total : 0, obs: '', items, entrega: 'Entrega total SIN Remito (Mueve Stock)', ts, vendedor: 'Administrativo', cargadoPor: 'Administrativo', sucursal: 'SUR', canal: 'Mostrador' });
     if (!cc) {

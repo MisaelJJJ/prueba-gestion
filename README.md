@@ -63,7 +63,18 @@ Cambiá los textos entre comillas y guardá.
   - **Exportar / Importar respaldo (.json)** para pasar los datos a otra computadora.
 - ⚠️ Los datos quedan guardados **solo en ese navegador y esa computadora**. Si se borran los datos de navegación, se pierden. Hacé respaldos seguido con *Exportar*.
 
-## Usuarios
+## Modo online (Supabase)
+
+La app guarda todo en una base de datos **Supabase** (proyecto `numero-uno-gestion`), así que funciona desde cualquier computadora o celular con el mismo enlace y los cambios se ven al instante en todas.
+
+- La conexión está en `js/config.js`. Si se deja vacía, la app vuelve al modo local (datos solo en el navegador, usuarios con PIN).
+- La estructura de la base está en `supabase/esquema.sql` (ya ejecutada).
+- **Primer ingreso:** la primera cuenta que se crea queda como **Administrativo**.
+- **Sumar un cajero o vendedor:** pasale el enlace, que toque *"¿Sos nuevo? Crear cuenta"*. Su cuenta queda **Pendiente** hasta que el administrativo le asigne el rol en **Usuarios**.
+- **Actividad:** pestaña solo para el administrativo con todo lo que hizo cada usuario (ventas, cobros, movimientos de caja, cierres, cambios de productos, ingresos y salidas).
+- Arriba a la derecha se ve si los cambios están **Guardados en la nube**.
+
+## Usuarios (modo local)
 
 Al abrir la app se elige quién ingresa y se pone el PIN:
 

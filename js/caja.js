@@ -67,7 +67,7 @@ function movCaja({ titulo, movimiento, signo, tercero, comprobante = 'Comprobant
       const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: $('#mcF', ov).value || todayISO(), movimiento: s < 0 && signo === 0 ? 'Ajuste de caja (−)' : movimiento,
         tercero: $('#mcT', ov).value.trim().toUpperCase(), comprobante: $('#mcC', ov).value.trim(), obs: $('#mcO', ov).value.trim(), efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
       r[medio] = s * imp;
-      db.caja.push(r); saveDB(); renderGrid(); toast(`${titulo}: ${fmtMoney(s * imp)} registrado`);
+      db.caja.push(r); logAct('Caja', movimiento, `${r.tercero || '-'} · ${fmtMoney(s * imp)} (${medio})${r.obs ? ' · ' + r.obs : ''}`); saveDB(); renderGrid(); toast(`${titulo}: ${fmtMoney(s * imp)} registrado`);
     } }],
     onOpen: (ov) => $('#mcT', ov).focus() });
 }
@@ -177,6 +177,7 @@ function confirmarCierre(ov, ult, prev) {
     desde: ult ? ult.ts : null, saldosIniciales: prev, saldosAlCierre: saldos, reset, saldosFinales: finales, resumen: res, contado,
     diferencia: contado == null ? null : contado - saldos.efectivo, obs: $('#ciObs', ov).value.trim() };
   db.cierres.push(cierre);
+  logAct('Caja', 'Cierre de caja', `N° ${cierre.numero} · Total al cierre ${fmtMoney(saldos.total)} · Ventas ${res.cantVentas} por ${fmtMoney(res.totalVentas)}${cierre.diferencia != null ? ' · Diferencia efectivo ' + fmtMoney(cierre.diferencia) : ''}`);
   saveDB();
   prefs.cajaPeriodo = 'Actual'; savePrefs();
   renderBottomBar(); renderGrid();

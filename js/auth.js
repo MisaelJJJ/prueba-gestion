@@ -18,6 +18,7 @@ let sessionUser = null;
 function ensureDB() {
   if (!Array.isArray(db.usuarios) || !db.usuarios.length) db.usuarios = DEFAULT_USERS.map((u) => ({ ...u }));
   if (!Array.isArray(db.cierres)) db.cierres = [];
+  if (!Array.isArray(db.actividad)) db.actividad = [];
   if (!db.config || typeof db.config !== 'object') db.config = {};
   if (!db.seq) db.seq = { venta: 376281, presupuesto: 1200, compra: 5400 };
   ['clientes', 'productos', 'ventas', 'caja', 'compras', 'stock', 'presupuestos'].forEach((k) => { if (!Array.isArray(db[k])) db[k] = []; });
@@ -50,6 +51,8 @@ function applyRole() {
   $('#userBranch').textContent = `${CONFIG.sucursal} · ${ROLES[currentUser().rol] || ''}`;
 }
 function logout() {
+  if (typeof NUBE !== 'undefined' && NUBE.activa) { nubeLogout(); return; }
+  logAct('Sesión', 'Salida'); saveDB();
   sessionUser = null; delete prefs.sesion; savePrefs();
   $('#modalRoot').innerHTML = '';
   $('#main').classList.remove('side-open');
@@ -90,6 +93,7 @@ function showLogin() {
     if ($('#loginPin').value !== String(elegido.pin)) { $('#loginErr').textContent = 'PIN incorrecto'; $('#loginPin').select(); return; }
     el.classList.add('hidden'); el.innerHTML = '';
     setSessionUser(elegido);
+    logAct('Sesión', 'Ingreso', ROLES[elegido.rol] || ''); saveDB();
     setModule('inicio');
     toast(`Hola, ${elegido.nombre}`);
   };
@@ -99,6 +103,7 @@ function showLogin() {
 /* ---------------- Gestión de usuarios (solo admin) ---------------- */
 function openUsuarios() {
   if (!isAdmin()) return;
+  if (typeof NUBE !== 'undefined' && NUBE.activa) { nubeUsuarios(); return; }
   const draw = (ov) => {
     $('#usrBody', ov).innerHTML = db.usuarios.map((u) => `<tr><td>${esc(u.nombre)}</td><td>${esc(u.usuario)}</td><td>${esc(ROLES[u.rol])}</td>
       <td class="c"><button class="btn" data-ue="${u.id}">Editar</button></td></tr>`).join('');
@@ -155,6 +160,7 @@ function openEmpresa() {
       if (!db.config.nombreSistema) db.config.nombreSistema = 'Prueba';
       if (!db.config.empresa) db.config.empresa = 'MI EMPRESA';
       Object.assign(CONFIG, db.config); CONFIG.usuario = currentUser().nombre;
+      logAct('Configuración', 'Datos de la empresa', 'Modificó los datos de la empresa');
       saveDB(); applyBranding(); applyRole(); render(); toast('Datos de la empresa guardados');
     } }] : [{ label: 'Cerrar', cls: 'primary' }] });
 }

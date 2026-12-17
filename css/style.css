@@ -450,3 +450,19 @@ h4.sec { margin: 16px 0 6px; font-weight: 500; color: #555; font-size: 13px; tex
 .brand-sub .stars, .login-sub .stars { color: #6B7280; }
 .round-btn.blue { background: #6B7280; }
 #header { border-bottom-color: #6B7280; }
+
+/* =========================================================
+   v5: Modo online
+   ========================================================= */
+.login-wait { padding: 18px 4px 6px; color: #555; font-size: 13.5px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.login-wait p { margin: 0 0 8px; }
+.spinner { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #E5E5E5; border-top-color: var(--celeste); animation: girar .8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+.login-link { text-align: center; color: var(--celeste-dark); cursor: pointer; font-size: 12.5px; text-decoration: underline; }
+.login-pin input[type=email], .login-pin input[type=password], .login-pin #nbNombre { font-size: 14px; letter-spacing: normal; text-align: left; height: 36px; }
+.nube-estado { font-size: 11px; padding: 3px 8px; border-radius: 10px; white-space: nowrap; cursor: default; }
+.nube-estado.ok { color: #3F7A2B; background: #EEF6EA; }
+.nube-estado.guardando { color: #6B7280; background: #F0F0F0; }
+.nube-estado.error { color: #fff; background: var(--rojo); cursor: pointer; }
+.usr-in { height: 28px; border: 1px solid #ccc; border-radius: 3px; padding: 0 6px; width: 100%; font-size: 12.5px; }
+@media (max-width: 760px) { .nube-estado { font-size: 0; padding: 0; width: 10px; height: 10px; } }

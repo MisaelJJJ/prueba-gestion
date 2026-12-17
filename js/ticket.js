@@ -91,7 +91,7 @@ function openDetalleVenta(v) {
   });
   $('#dvObs', ov).onclick = () => {
     openModal({ title: 'Observaciones', body: `<label class="fld">Observaciones<textarea id="obsT">${esc(v.obs || '')}</textarea></label>`,
-      buttons: [{ label: 'Cancelar' }, { label: 'Guardar', cls: 'primary', fn: (o2) => { v.obs = $('#obsT', o2).value.trim(); saveDB(); renderGrid(); close(); openDetalleVenta(v); } }] });
+      buttons: [{ label: 'Cancelar' }, { label: 'Guardar', cls: 'primary', fn: (o2) => { v.obs = $('#obsT', o2).value.trim(); logAct('Ventas', 'Editó observaciones', v.comprobante); saveDB(); renderGrid(); close(); openDetalleVenta(v); } }] });
   };
   const ent = $('#dvEntregar', ov);
   if (ent) ent.onclick = () => {
@@ -100,7 +100,7 @@ function openDetalleVenta(v) {
       p.stkSuc -= it.cant; p.stkTotal -= it.cant;
       db.stock.push({ id: newId(), fecha: todayISO(), productoId: p.id, producto: p.nombre, tipo: 'Egreso por Venta', cantidad: -it.cant, sucursal: CONFIG.sucursal, comprobante: v.comprobante, usuario: CONFIG.usuario });
     });
-    v.entregado = true; saveDB(); close(); openDetalleVenta(v); toast('Mercadería entregada: stock actualizado');
+    v.entregado = true; logAct('Ventas', 'Entrega de mercadería', v.comprobante); saveDB(); close(); openDetalleVenta(v); toast('Mercadería entregada: stock actualizado');
   };
 }
 function getRowsFor(mod) { const prev = state.mod; state.mod = mod; const r = getRows(); state.mod = prev; return r; }
@@ -116,6 +116,7 @@ function eliminarVenta(v, after) {
     db.caja = db.caja.filter((c) => c.comprobante !== v.comprobante);
     db.stock = db.stock.filter((s) => s.comprobante !== v.comprobante);
     db.ventas.splice(db.ventas.indexOf(v), 1);
+    logAct('Ventas', 'Eliminación de venta', `${v.comprobante} · ${v.cliente} · ${fmtMoney(v.total)}`);
     saveDB(); if (after) after(); render(); toast('Venta eliminada');
   }, 'Eliminar');
 }
