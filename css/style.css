@@ -326,7 +326,7 @@ h4.sec { margin: 16px 0 6px; font-weight: 500; color: #555; font-size: 13px; tex
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 /* ---------------- RESPONSIVE ---------------- */
-@media (max-width: 1000px) {
+@media (max-width: 1180px) {
   .menu-toggle { display: flex; align-items: center; background: none; border: 0; color: #555; padding: 0 10px; margin-left: 6px; }
   .menu-toggle i { width: 24px; height: 24px; }
   #tabs {
