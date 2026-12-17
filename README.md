@@ -1,0 +1,76 @@
+# Prueba — Sistema de gestión comercial (NUMERO UNO MOTOS)
+
+Aplicación web **estática** (HTML + CSS + JavaScript puro, sin servidor) para la gestión de un local de repuestos de motos: Clientes, Ventas, Caja, Compras, Stock, Productos y Presupuestos.
+
+Los datos se guardan en el **navegador** (localStorage). No hace falta instalar nada ni compilar.
+
+## Estructura
+
+```
+index.html        → página principal
+css/style.css     → estilos
+js/data.js        → datos de ejemplo ficticios
+js/app.js         → lógica de la aplicación (la constante CONFIG está al inicio)
+README.md
+```
+
+## Probarlo en tu computadora
+
+Hacé doble clic en `index.html`. Se abre en el navegador y ya funciona.
+
+## Publicarlo en GitHub Pages
+
+1. Entrá a [github.com](https://github.com) e iniciá sesión.
+2. Arriba a la derecha: **+ → New repository**.
+   - Nombre: por ejemplo `prueba-gestion`.
+   - Dejalo en **Public** (GitHub Pages gratis requiere repositorio público).
+   - Tocá **Create repository**.
+3. En la página del repositorio nuevo tocá **uploading an existing file** (o **Add file → Upload files**).
+4. Arrastrá **el contenido** de la carpeta (`index.html`, `README.md` y las carpetas `css` y `js`).
+   Importante: `index.html` tiene que quedar en la raíz del repositorio, no dentro de otra carpeta.
+5. Abajo tocá **Commit changes**.
+6. Andá a **Settings → Pages**.
+   - En **Source** elegí **Deploy from a branch**.
+   - En **Branch** elegí **main** y la carpeta **/ (root)**.
+   - Tocá **Save**.
+7. Esperá 1 o 2 minutos y recargá la página de Settings → Pages. Arriba aparece el enlace, del tipo:
+   `https://TU-USUARIO.github.io/prueba-gestion/`
+
+Para actualizar la app después: subí de nuevo los archivos modificados (Add file → Upload files) y hacé **Commit**. GitHub Pages se actualiza solo en uno o dos minutos (si no ves el cambio, recargá con Ctrl + F5).
+
+## Cambiar el nombre y los datos fijos
+
+Abrí `js/app.js`; al principio está:
+
+```js
+const CONFIG = {
+  nombreSistema: 'Prueba',
+  empresa: 'NUMERO UNO MOTOS',
+  usuario: 'Administrativo',
+  sucursal: 'SUR',
+  ...
+};
+```
+
+Cambiá los textos entre comillas y guardá.
+
+## Datos
+
+- La primera vez carga **datos de ejemplo ficticios** (40 clientes, 60 productos, 30 ventas, compras y presupuestos).
+- En **Configuración** (engranaje de abajo o menú del usuario) tenés:
+  - **Cargar datos de ejemplo**
+  - **Borrar todo**
+  - **Exportar / Importar respaldo (.json)** para pasar los datos a otra computadora.
+- ⚠️ Los datos quedan guardados **solo en ese navegador y esa computadora**. Si se borran los datos de navegación, se pierden. Hacé respaldos seguido con *Exportar*.
+
+## Funciones principales
+
+- Búsqueda en tiempo real, ordenamiento por cualquier columna (clic en el título), paginado de 50 filas.
+- Filtros por módulo (ícono del embudo) con etiquetas de filtros activos.
+- **Alta Venta** (botón + o *Venta Rápida* en Ventas): buscador de clientes y productos, cálculo en vivo de Gravado, IVA 21 %, IVA 10,5 %, Exento, percepciones y recargo. Al aceptar:
+  - se crea la venta en **Ventas**,
+  - se registra el movimiento en **Caja** (en Cuenta Corriente se suma al saldo del cliente),
+  - se descuenta el **stock** y queda el movimiento en **Stock**.
+- Anular venta, registrar cobros, ver cuenta corriente, ajustar stock, actualizar precios por porcentaje, exportar a CSV (Excel), imprimir.
+- Panel de estadísticas (botón celeste arriba al centro) y panel de notificaciones (pestaña celeste a la derecha).
+- Tamaño de letra de las tablas con el botón **AA** (12 / 14 / 16 px).
