@@ -28,9 +28,9 @@ function activarOjos(root) {
 function nubePantalla(html) {
   const el = $('#login'); el.classList.remove('hidden');
   el.innerHTML = `<div class="login-box">
-    <img class="logo" src="img/logo-cuadrado.png" alt="Logo">
+    <img class="logo" src="${esc(logoURL())}" alt="Logo">
     <div class="login-company">${esc(CONFIG.empresa)}</div>
-    <div class="login-sub">${esc(CONFIG.nombreSistema)} <span class="stars">★★★★</span> Empresas</div>${html}</div>`;
+    <div class="login-sub">${marcaHTML()}</div>${html}</div>`;
   return el;
 }
 function nubeCargando(msg) { nubePantalla(`<div class="login-wait"><div class="spinner"></div>${esc(msg)}</div>`); }
@@ -40,7 +40,7 @@ function nubeMostrarLogin(modo = 'login', aviso = '') {
   const reg = modo === 'registro';
   const el = nubePantalla(`
     <form id="nbForm" class="login-pin" autocomplete="on">
-      <div class="login-label" style="margin:0">${reg ? 'Crear cuenta nueva' : 'Ingresá con tu cuenta'}</div>
+      <div class="login-label" style="margin:0">${reg ? 'Crear cuenta nueva' : esc(APARIENCIA.textoIngreso)}</div>
       ${reg ? '<label class="fld">Nombre (se muestra en ventas y tickets)<input id="nbNombre" autocomplete="name" required></label>' : ''}
       <label class="fld">Email<input id="nbEmail" type="email" autocomplete="username" required></label>
       <label class="fld">Contraseña${reg ? ' (mínimo 6 caracteres)' : ''}<span class="pass-wrap"><input id="nbPass" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required minlength="6"><button type="button" class="ojo" data-ojo="nbPass" title="Mostrar contraseña" aria-label="Mostrar contraseña">${OJO_SVG}</button></span></label>
@@ -92,6 +92,7 @@ async function nubeIniciar() {
   NUBE.client = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
   nubeIndicador();
   nubeCargando('Conectando…');
+  await cargarAparienciaNube(NUBE.client);
   try {
     const { data } = await NUBE.client.auth.getSession();
     if (data.session) await nubeDespuesDeLogin(data.session.user); else nubeMostrarLogin();

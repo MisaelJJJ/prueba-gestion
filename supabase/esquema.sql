@@ -110,3 +110,26 @@ exception when duplicate_object then null; end $$;
 do $$ begin
   alter publication supabase_realtime add table public.actividad;
 exception when duplicate_object then null; end $$;
+
+-- =========================================================
+-- Apariencia (nombre, logo, colores de la pantalla de ingreso)
+-- Se puede LEER sin iniciar sesión (para mostrar la pantalla de ingreso);
+-- solo el administrativo la puede modificar.
+-- =========================================================
+create table if not exists public.apariencia (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  actualizado timestamptz not null default now()
+);
+alter table public.apariencia enable row level security;
+drop policy if exists "apariencia_ver" on public.apariencia;
+create policy "apariencia_ver" on public.apariencia for select to anon, authenticated using (true);
+drop policy if exists "apariencia_ins" on public.apariencia;
+create policy "apariencia_ins" on public.apariencia for insert to authenticated with check (public.mi_rol() = 'admin');
+drop policy if exists "apariencia_mod" on public.apariencia;
+create policy "apariencia_mod" on public.apariencia for update to authenticated
+  using (public.mi_rol() = 'admin') with check (public.mi_rol() = 'admin');
+grant select on public.apariencia to anon, authenticated;
+grant insert, update on public.apariencia to authenticated;
+insert into public.apariencia (id, data) values ('general', '{"empresa": "Misael", "nombreSistema": "MJJJ"}')
+  on conflict (id) do update set data = public.apariencia.data || excluded.data;

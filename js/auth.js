@@ -24,6 +24,8 @@ function ensureDB() {
   ['clientes', 'productos', 'ventas', 'caja', 'compras', 'stock', 'presupuestos'].forEach((k) => { if (!Array.isArray(db[k])) db[k] = []; });
   db.productos.forEach((p) => { if (p.costo == null) p.costo = Math.round((p.precio || 0) / 1.21 * 0.62); });
   Object.assign(CONFIG, db.config);
+  if (db.config.apariencia && !(typeof NUBE !== 'undefined' && NUBE.client)) aplicarApariencia(db.config.apariencia);
+  else reaplicarApariencia();
 }
 function currentUser() { return sessionUser || db.usuarios[0]; }
 function isAdmin() { return !!sessionUser && sessionUser.rol === 'admin'; }
@@ -65,9 +67,9 @@ function showLogin() {
   let elegido = null;
   el.innerHTML = `
     <div class="login-box">
-      <img class="logo" src="img/logo-cuadrado.png" alt="Logo">
+      <img class="logo" src="${esc(logoURL())}" alt="Logo">
       <div class="login-company">${esc(CONFIG.empresa)}</div>
-      <div class="login-sub">${esc(CONFIG.nombreSistema)} <span class="stars">★★★★</span> Empresas</div>
+      <div class="login-sub">${marcaHTML()}</div>
       <div class="login-label">¿Quién ingresa?</div>
       <div class="login-users">${db.usuarios.map((u) => `
         <button class="login-user" data-u="${u.id}"><span class="avatar"><i data-icon="user"></i></span>
@@ -146,7 +148,6 @@ function editUsuario(u, after) {
 
 /* ---------------- Datos de la empresa (admin edita, vendedor ve) ---------------- */
 const EMPRESA_FIELDS = [
-  ['nombreSistema', 'Nombre del sistema'], ['empresa', 'Empresa (encabezado y ticket)'],
   ['razonSocial', 'Razón social / titular (ticket: "de ...")'], ['sucursal', 'Sucursal'],
   ['telefono', 'Teléfono (ticket)'], ['direccion', 'Dirección (ticket)'],
   ['cajaSeleccionada', 'Caja'], ['puntoVenta', 'Punto de venta'], ['pieTicket', 'Mensaje al pie del ticket']
@@ -155,13 +156,14 @@ function openEmpresa() {
   const admin = isAdmin();
   openModal({ title: 'Mi Empresa', body: `<div class="form-grid">${EMPRESA_FIELDS.map(([k, l]) => `
     <label class="fld ${['cajaSeleccionada', 'pieTicket', 'puntoVenta'].includes(k) ? 'full' : ''}">${l}<input id="em_${k}" value="${esc(CONFIG[k] || '')}" ${admin ? '' : 'readonly'}></label>`).join('')}</div>
+    <p class="muted">El nombre, el logo y los colores se cambian en ${admin ? '<a class="login-link" id="emAp">Apariencia e inicio de sesión</a>' : 'Apariencia (solo administrativo)'}.</p>
     ${admin ? '' : '<p class="muted">Solo el usuario administrativo puede modificar estos datos.</p>'}`,
     buttons: admin ? [{ label: 'Cancelar' }, { label: 'Guardar', cls: 'primary', fn: (ov) => {
       EMPRESA_FIELDS.forEach(([k]) => { db.config[k] = $('#em_' + k, ov).value.trim(); });
-      if (!db.config.nombreSistema) db.config.nombreSistema = 'Prueba';
-      if (!db.config.empresa) db.config.empresa = 'MI EMPRESA';
-      Object.assign(CONFIG, db.config); CONFIG.usuario = currentUser().nombre;
+      delete db.config.nombreSistema; delete db.config.empresa;
+      Object.assign(CONFIG, db.config); reaplicarApariencia(); CONFIG.usuario = currentUser().nombre;
       logAct('Configuración', 'Datos de la empresa', 'Modificó los datos de la empresa');
       saveDB(); applyBranding(); applyRole(); render(); toast('Datos de la empresa guardados');
-    } }] : [{ label: 'Cerrar', cls: 'primary' }] });
+    } }] : [{ label: 'Cerrar', cls: 'primary' }],
+    onOpen: (ov, close) => { const l = $('#emAp', ov); if (l) l.onclick = () => { close(); openApariencia(); }; } });
 }

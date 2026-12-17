@@ -2,8 +2,8 @@
    CONFIGURACIÓN  (cambiá acá el nombre del sistema y datos fijos)
    ========================================================= */
 const CONFIG = {
-  nombreSistema: 'Prueba',
-  empresa: 'NUMERO UNO MOTOS',
+  nombreSistema: 'MJJJ',
+  empresa: 'Misael',
   usuario: 'Administrativo',
   sucursal: 'SUR',
   cajaSeleccionada: 'Caja Esquina - Caja N° 1 en Pesos ($) :: SUR - Catamarca (Catamarca)',
@@ -1077,6 +1077,7 @@ function openConfig() {
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin:14px 0">
       <button class="btn green" id="cfgEmpresa">Datos de la empresa y ticket</button>
       <button class="btn green" id="cfgUsers">Usuarios y contraseñas</button>
+      <button class="btn green" id="cfgAp">Apariencia e inicio de sesión</button>
       <button class="btn primary" id="cfgSample">Cargar datos de ejemplo</button>
       <button class="btn" id="cfgExport">Exportar respaldo (.json)</button>
       <button class="btn" id="cfgImport">Importar respaldo</button>
@@ -1089,6 +1090,7 @@ function openConfig() {
       const keep = () => ({ usuarios: db.usuarios, config: db.config });
       $('#cfgEmpresa', ov).onclick = () => { close(); openEmpresa(); };
       $('#cfgUsers', ov).onclick = () => { close(); openUsuarios(); };
+      $('#cfgAp', ov).onclick = () => { close(); openApariencia(); };
       $('#cfgSample', ov).onclick = () => confirmBox('Se reemplazarán todos los datos actuales por los datos de ejemplo (se conservan usuarios y datos de la empresa). ¿Continuar?', () => { const k = keep(); db = Object.assign(generateSampleData(), k); ensureDB(); saveDB(); close(); setModule(state.mod); toast('Datos de ejemplo cargados'); });
       $('#cfgClear', ov).onclick = () => confirmBox('Se borrarán <b>todos</b> los datos (clientes, productos, ventas, caja...). Esta acción no se puede deshacer. ¿Continuar?', () => { const k = keep(); db = Object.assign(emptyDB(), k); ensureDB(); saveDB(); close(); setModule(state.mod); toast('Datos borrados'); }, 'Borrar todo');
       $('#cfgExport', ov).onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' })); a.download = `respaldo_${CONFIG.nombreSistema}_${todayISO()}.json`; a.click(); };
@@ -1106,7 +1108,7 @@ function openConfig() {
 function applyBranding() {
   document.title = `${CONFIG.nombreSistema} - ${CONFIG.empresa}`;
   $('#brandCompany').textContent = CONFIG.empresa;
-  $('#brandSub').innerHTML = `${esc(CONFIG.nombreSistema)} <span class="stars">★★★★</span> Empresas`;
+  $('#brandSub').innerHTML = marcaHTML();
   $('#userName').textContent = CONFIG.usuario;
   $('#userBranch').textContent = CONFIG.sucursal;
 }
@@ -1126,7 +1128,7 @@ function init() {
   $('#userBtn').onclick = (e) => { e.stopPropagation(); $('#userMenu').classList.toggle('open'); };
   $$('#userMenu a').forEach((a) => a.onclick = (e) => {
     e.stopPropagation(); $('#userMenu').classList.remove('open');
-    ({ empresa: openEmpresa, config: () => isAdmin() ? openConfig() : toast('Solo el usuario administrativo accede a la configuración.'), usuarios: () => isAdmin() ? openUsuarios() : toast('Solo el usuario administrativo.'),
+    ({ empresa: openEmpresa, config: () => isAdmin() ? openConfig() : toast('Solo el usuario administrativo accede a la configuración.'), usuarios: () => isAdmin() ? openUsuarios() : toast('Solo el usuario administrativo.'), apariencia: () => openApariencia(),
       facturacion: () => toast('Facturación electrónica: no disponible en esta versión estática.'),
       logout: () => confirmBox('¿Cerrar sesión?', () => logout()) })[a.dataset.act]();
   });
