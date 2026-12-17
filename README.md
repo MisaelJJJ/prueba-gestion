@@ -63,6 +63,28 @@ Cambiá los textos entre comillas y guardá.
   - **Exportar / Importar respaldo (.json)** para pasar los datos a otra computadora.
 - ⚠️ Los datos quedan guardados **solo en ese navegador y esa computadora**. Si se borran los datos de navegación, se pierden. Hacé respaldos seguido con *Exportar*.
 
+## Usuarios
+
+Al abrir la app se elige quién ingresa y se pone el PIN:
+
+| Usuario | PIN inicial | Puede |
+|---|---|---|
+| **Administrativo** | `1234` | Todo: configuración, datos de la empresa, usuarios, productos y precios, compras, ajustes de stock y de caja, anular y eliminar ventas, ver costos. |
+| **Vendedor / Cajero** | `0000` | Vender, ver el detalle e imprimir tickets, clientes, presupuestos, caja (recibos, pagos, gastos) y **cierre diario**. Productos y stock solo lectura. |
+
+⚠️ **Cambiá los PIN apenas empieces a usarla** (menú del usuario → Usuarios). Como no hay servidor, el PIN sirve para separar funciones en el local, no es una protección fuerte.
+
+## Caja y cierre diario
+
+- **Actual** (selector de la barra inferior) muestra solo los movimientos desde el último cierre.
+- **Recibo**: cobro a un cliente con cuenta corriente. **Pago**: pago a proveedor.
+- **Operaciones**: Cierre de Caja, Listado de Cierres, transferencias internas, ajustes, aportes de socios, fondo a rendir, adelantos de sueldo, sueldos y gastos.
+- **Cierre de Caja**: muestra el último cierre, los saldos actuales, permite poner a 0 cada medio de pago, controlar el efectivo contado (marca faltante o sobrante) e imprime el resumen del día.
+
+## Ticket
+
+Al tocar una venta se abre el **Detalle Venta** (General, Entregas, + Info, Costos). Desde ahí: Imprimir ticket (80 mm o 58 mm, 1 o 2 copias), Vale de Cambio, Copiar, enviar por WhatsApp, Anular y Eliminar (solo administrativo). Los datos del ticket (razón social, teléfono, dirección, mensaje al pie) se cargan en **Mi Empresa**.
+
 ## Funciones principales
 
 - Búsqueda en tiempo real, ordenamiento por cualquier columna (clic en el título), paginado de 50 filas.

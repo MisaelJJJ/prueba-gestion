@@ -109,7 +109,7 @@ function generateSampleData() {
     db.productos.push({
       id: id(), categoria: p[0], marca: p[1], nombre: p[2], tag: p[3],
       codInt: String(1000 + i * 7), stkSuc: suc, stkTotal: suc + (sinStock ? int(0, 1) * int(1, 6) : int(0, 25)),
-      precio: p[4], iva: 21, actualizado: daysAgo(int(0, 90)),
+      precio: p[4], costo: Math.round(p[4] / 1.21 * (0.55 + rnd() * 0.15)), iva: 21, actualizado: daysAgo(int(0, 90)),
       codBarras: '779' + String(int(1000000000, 9999999999))
     });
   });
@@ -128,7 +128,7 @@ function generateSampleData() {
     for (let k = 0; k < n; k++) {
       const p = pick(db.productos);
       const cant = p.tag === 'PRECIO X METRO' ? int(2, 10) : int(1, 2);
-      items.push({ productoId: p.id, desc: p.nombre, cant, iva: 21, rec: 0, pu: p.precio, sub: cant * p.precio });
+      items.push({ productoId: p.id, desc: p.nombre, codigo: p.codInt, marca: p.marca, costo: p.costo, cant, iva: 21, rec: 0, pu: p.precio, sub: cant * p.precio });
     }
     const total = items.reduce((s, x) => s + x.sub, 0);
     const numero = ++db.seq.venta;
@@ -136,13 +136,14 @@ function generateSampleData() {
     const fecha = daysAgo(dias);
     const cc = cond === 'Cuenta Corriente';
     const pagado = cc && rnd() > 0.5;
+    const ts = `${fecha}T${String(int(9, 20)).padStart(2, '0')}:${String(int(0, 59)).padStart(2, '0')}:00`;
     db.ventas.push({ id: id(), fecha, clienteId: cli.id, cliente: cli.nombre, numero, comprobante, total, condicion: cond,
-      saldo: cc && !pagado ? total : 0, obs: '', items, entrega: 'Entrega total SIN Remito (Mueve Stock)' });
+      saldo: cc && !pagado ? total : 0, obs: '', items, entrega: 'Entrega total SIN Remito (Mueve Stock)', ts, vendedor: 'Administrativo', cargadoPor: 'Administrativo', sucursal: 'SUR', canal: 'Mostrador' });
     if (!cc) {
       const ef = cond.startsWith('Contado') ? total : 0;
-      db.caja.push({ id: id(), fecha, movimiento: 'Venta', tercero: cli.nombre, comprobante, obs: '', efectivo: ef, valores: 0, bancos: 0, tarjetas: total - ef, retenc: 0 });
+      db.caja.push({ id: id(), ts, fecha, movimiento: 'Venta', tercero: cli.nombre, comprobante, obs: '', efectivo: ef, valores: 0, bancos: 0, tarjetas: total - ef, retenc: 0 });
     } else if (pagado) {
-      db.caja.push({ id: id(), fecha, movimiento: 'Cobranza', tercero: cli.nombre, comprobante, obs: 'Cobro cta. cte.', efectivo: total, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 });
+      db.caja.push({ id: id(), ts, fecha, movimiento: 'Cobranza', tercero: cli.nombre, comprobante, obs: 'Cobro cta. cte.', efectivo: total, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 });
     }
     items.forEach((it) => db.stock.push({ id: id(), fecha, productoId: it.productoId, producto: it.desc, tipo: 'Egreso por Venta', cantidad: -it.cant, sucursal: 'SUR', comprobante, usuario: 'Administrativo' }));
   });

@@ -8,6 +8,10 @@ const CONFIG = {
   sucursal: 'SUR',
   cajaSeleccionada: 'Caja Esquina - Caja N° 1 en Pesos ($) :: SUR - Catamarca (Catamarca)',
   puntoVenta: '[Nota de Pedido X] NDP [X] 0001',
+  razonSocial: '',          // aparece en el ticket: "de ..."
+  telefono: '',
+  direccion: '',
+  pieTicket: '¡Gracias por su compra!',
   filasPorPagina: 50,
   storageKey: 'prueba_gestion_db_v1',
   prefsKey: 'prueba_gestion_prefs_v1'
@@ -73,6 +77,7 @@ function parseNum(s) {
 }
 const pad = (n, l) => String(n).padStart(l, '0');
 function todayISO() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1, 2)}-${pad(d.getDate(), 2)}`; }
+function nowISO() { const d = new Date(); return `${todayISO()}T${pad(d.getHours(), 2)}:${pad(d.getMinutes(), 2)}:${pad(d.getSeconds(), 2)}`; }
 function fmtDate(iso) { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}/${m}/${y}`; }
 function daysBetween(iso) { return Math.round((new Date(todayISO()) - new Date(iso.slice(0, 10))) / 86400000); }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -96,7 +101,9 @@ function emptyDB() {
 }
 function loadDB() {
   try { db = JSON.parse(localStorage.getItem(CONFIG.storageKey)); } catch (e) { db = null; }
-  if (!db || !db.clientes) { db = generateSampleData(); saveDB(); }
+  if (!db || !db.clientes) { db = generateSampleData(); }
+  ensureDB();
+  saveDB();
 }
 function saveDB() {
   try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(db)); }
@@ -151,7 +158,7 @@ const MODULES = {
   },
   ventas: {
     title: 'Ventas', icon: 'cart', desc: 'Comprobantes de venta',
-    rows: () => db.ventas, defaultSort: { k: 'fecha', dir: -1 },
+    rows: () => db.ventas, defaultSort: { k: 'fecha', dir: -1 }, onClick: (r) => openDetalleVenta(r),
     columns: [
       { k: 'fecha', l: 'Fecha', render: (r) => fmtDate(r.fecha), sortVal: (r) => r.fecha + pad(r.numero, 10) },
       { k: 'cliente', l: 'Cliente' },
@@ -166,13 +173,13 @@ const MODULES = {
       periodoFilter
     ],
     buttons: [
-      { label: 'Otros', menu: () => [{ label: 'Ver detalle de la venta', fn: () => withSel('ventas', verVenta) }, { label: 'Exportar a CSV (Excel)', fn: () => exportCSV() }] },
+      { label: 'Otros', menu: () => [{ label: 'Ver detalle de la venta', fn: () => withSel('ventas', openDetalleVenta) }, { label: 'Imprimir ticket de la venta', fn: () => withSel('ventas', (v) => openTicket(v)) }, { label: 'Exportar a CSV (Excel)', fn: () => exportCSV() }] },
       { label: 'Venta Rápida', fn: () => openAltaVenta() },
-      { label: 'Administrar', menu: () => [{ label: 'Anular venta seleccionada', fn: () => withSel('ventas', anularVenta) }] },
+      { label: 'Administrar', admin: true, menu: () => [{ label: 'Anular venta seleccionada', fn: () => withSel('ventas', anularVenta) }] },
       { label: 'Operaciones', badge: () => db.ventas.filter((v) => v.saldo > 0 && !v.anulada).length,
         menu: () => [{ label: 'Registrar cobro de la venta seleccionada', fn: () => withSel('ventas', cobrarVenta) }] }
     ],
-    onNew: () => openAltaVenta(), onEdit: (r) => verVenta(r)
+    onNew: () => openAltaVenta(), onEdit: (r) => openDetalleVenta(r)
   },
   caja: {
     title: 'Caja', icon: 'cash', desc: 'Movimientos y saldos',
@@ -190,13 +197,13 @@ const MODULES = {
       { k: 'retenc', l: 'Retenc.', a: 'r', money: true, total: true },
       { k: 'total', l: 'Total', a: 'r', money: true, total: true, get: (r) => r.efectivo + r.valores + r.bancos + r.tarjetas + r.retenc }
     ],
-    filters: [{ id: 'mov', label: 'Movimiento', options: ['Todos', 'Venta', 'Cobranza', 'Ingreso', 'Egreso', 'Pago a proveedor'], test: (r, v) => v === 'Todos' || r.movimiento === v }, periodoFilter],
-    saldoBar: true,
-    buttons: [],
-    onNew: () => openRecordForm('caja'), onEdit: (r) => openRecordForm('caja', r)
+    filters: [{ id: 'mov', label: 'Movimiento', options: () => ['Todos', ...[...new Set(db.caja.map((r) => r.movimiento))].sort()], test: (r, v) => v === 'Todos' || r.movimiento === v }],
+    saldoBar: true, preFilter: (r) => cajaPeriodoTest(r),
+    getButtons: () => cajaButtons(),
+    onNew: () => openRecordForm('caja'), onEdit: (r) => openRecordForm('caja', r), editAdmin: true
   },
   compras: {
-    title: 'Compras', icon: 'truck', desc: 'Facturas de proveedores',
+    title: 'Compras', icon: 'truck', desc: 'Facturas de proveedores', adminOnly: true,
     rows: () => db.compras, defaultSort: { k: 'fecha', dir: -1 },
     columns: [
       { k: 'fecha', l: 'Fecha', render: (r) => fmtDate(r.fecha) },
@@ -224,7 +231,7 @@ const MODULES = {
     ],
     filters: [{ id: 'tipo', label: 'Movimiento', options: ['Todos', 'Egreso por Venta', 'Ingreso por Compra', 'Ajuste', 'Reingreso por Anulación'], test: (r, v) => v === 'Todos' || r.tipo === v }, periodoFilter],
     buttons: [],
-    onNew: () => ajusteStock(), onEdit: null
+    onNew: () => ajusteStock(), onEdit: null, newAdmin: true
   },
   productos: {
     title: 'Productos', icon: 'tag', desc: 'Artículos, precios y stock',
@@ -247,16 +254,16 @@ const MODULES = {
     ],
     alwaysFilterBar: true,
     buttons: [
-      { label: 'Combo', fn: () => toast('Armado de combos: disponible en una próxima versión.') },
-      { label: 'Operaciones', menu: () => [
+      { label: 'Combo', admin: true, fn: () => toast('Armado de combos: disponible en una próxima versión.') },
+      { label: 'Operaciones', admin: true, menu: () => [
         { label: 'Ajustar stock del producto seleccionado', fn: () => withSel('productos', (p) => ajusteStock(p)) },
         { label: 'Ver movimientos de stock del producto', fn: () => withSel('productos', verMovimientosProducto) }] },
-      { label: 'Administrar', menu: () => [
+      { label: 'Administrar', admin: true, menu: () => [
         { label: 'Editar producto seleccionado', fn: () => withSel('productos', (p) => openRecordForm('productos', p)) },
         { label: 'Exportar a CSV (Excel)', fn: () => exportCSV() }] },
-      { label: 'Precios', fn: () => actualizarPrecios() }
+      { label: 'Precios', admin: true, fn: () => actualizarPrecios() }
     ],
-    onNew: () => openRecordForm('productos'), onEdit: (r) => openRecordForm('productos', r)
+    onNew: () => openRecordForm('productos'), onEdit: (r) => openRecordForm('productos', r), newAdmin: true, editAdmin: true
   },
   presupuestos: {
     title: 'Presupuestos', icon: 'file', desc: 'Cotizaciones a clientes',
@@ -282,13 +289,13 @@ const FORMS = {
     { k: 'fantasia', l: 'Nombre de Fantasía', upper: true }, { k: 'doc', l: 'DNI / CUIT' },
     { k: 'domicilio', l: 'Domicilio', upper: true }, { k: 'celular', l: 'Celular' },
     { k: 'obs', l: 'Observaciones' }, { k: 'obsVta', l: 'Obs. Vta.' },
-    { k: 'saldo', l: 'Saldo Cta. Cte.', type: 'money' }, { k: 'ctaHab', l: 'Cuenta corriente habilitada', type: 'check', def: true }] },
+    { k: 'saldo', l: 'Saldo Cta. Cte.', type: 'money', admin: true }, { k: 'ctaHab', l: 'Cuenta corriente habilitada', type: 'check', def: true, admin: true }] },
   productos: { title: 'Producto', fields: [
     { k: 'nombre', l: 'Producto', full: true, req: true, upper: true },
     { k: 'categoria', l: 'Categoría', upper: true, list: () => [...new Set(db.productos.map((p) => p.categoria))] },
     { k: 'marca', l: 'Marca', upper: true, list: () => [...new Set(db.productos.map((p) => p.marca))] },
     { k: 'tag', l: 'Etiqueta (ej. XRE 300, PRECIO X METRO)', upper: true }, { k: 'codInt', l: 'Cód. Int.' },
-    { k: 'precio', l: 'Precio Final (IVA inc.)', type: 'money', req: true },
+    { k: 'precio', l: 'Precio Final (IVA inc.)', type: 'money', req: true }, { k: 'costo', l: 'Costo (sin IVA)', type: 'money' },
     { k: 'iva', l: 'I.V.A.', type: 'select', options: [['21', '21,0 %'], ['10.5', '10,5 %'], ['0', 'Exento']], def: '21', num: true },
     { k: 'stkSuc', l: 'Stock Sucursal', type: 'number' }, { k: 'stkTotal', l: 'Stock Total', type: 'number' },
     { k: 'codBarras', l: 'Cód. Barras' }] },
@@ -314,7 +321,7 @@ const FORMS = {
    NAVEGACIÓN
    ========================================================= */
 function setModule(mod) {
-  if (!MODULES[mod] && mod !== 'inicio') mod = 'inicio';
+  if ((!MODULES[mod] && mod !== 'inicio') || (MODULES[mod] && MODULES[mod].adminOnly && !isAdmin())) mod = 'inicio';
   state.mod = mod; state.q = ''; state.page = 1;
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.mod === mod));
   $('#tabs').classList.remove('open');
@@ -343,7 +350,7 @@ function renderHome() {
       </div>
       <div class="cards">
         <div class="card" data-quick="venta"><div class="ci"><i data-icon="plus"></i></div><div><div class="ct">Nueva venta</div><div class="cs">Abrir Alta Venta</div></div></div>
-        ${Object.entries(MODULES).map(([k, m]) => `
+        ${Object.entries(MODULES).filter(([, m]) => !m.adminOnly || isAdmin()).map(([k, m]) => `
           <div class="card" data-go="${k}"><div class="ci"><i data-icon="${m.icon}"></i></div>
           <div><div class="ct">${m.title}</div><div class="cs">${m.desc} · ${m.rows().length} registros</div></div></div>`).join('')}
       </div>
@@ -369,6 +376,7 @@ function activeFilters(mod) {
 function getRows() {
   const m = MODULES[state.mod];
   let rows = m.rows().slice();
+  if (m.preFilter) rows = rows.filter(m.preFilter);
   const f = state.filters[state.mod] || {};
   activeFilters(state.mod).forEach((d) => { rows = rows.filter((r) => d.test(r, f[d.id])); });
   const q = norm(state.q.trim());
@@ -441,41 +449,47 @@ function renderGrid() {
     renderGrid();
   });
   const tb = $('table.grid tbody');
-  tb.onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; state.sel[state.mod] = tr.dataset.id; $$('tr.sel', tb).forEach((x) => x.classList.remove('sel')); tr.classList.add('sel'); };
-  tb.ondblclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr || !m.onEdit) return; const r = m.rows().find((x) => x.id === tr.dataset.id); if (r) m.onEdit(r); };
+  tb.onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; state.sel[state.mod] = tr.dataset.id; $$('tr.sel', tb).forEach((x) => x.classList.remove('sel')); tr.classList.add('sel'); if (m.onClick) { const r = m.rows().find((x) => x.id === tr.dataset.id); if (r) m.onClick(r); } };
+  tb.ondblclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr || !m.onEdit || m.onClick) return; if (m.editAdmin && !isAdmin()) { toast('Solo el usuario administrativo puede editar.'); return; } const r = m.rows().find((x) => x.id === tr.dataset.id); if (r) m.onEdit(r); };
   $$('[data-rmf]').forEach((b) => b.onclick = () => { delete (state.filters[state.mod] || {})[b.dataset.rmf]; state.page = 1; renderGrid(); renderBottomBar(); });
   const rp = $('[data-rmpesos]'); if (rp) rp.onclick = () => { state.verEnPesos = false; renderGrid(); renderBottomBar(); };
   updateBadges();
 }
 
 /* ---------------- BARRA INFERIOR ---------------- */
+function visibleButtons(m) { return (m.getButtons ? m.getButtons() : m.buttons).filter((b) => !b.admin || isAdmin()); }
 function renderBottomBar() {
   const left = $('#bbLeft');
   if (state.mod === 'inicio') { left.innerHTML = '<span class="muted" style="padding-left:6px">Elegí un módulo para comenzar</span>'; return; }
   const m = MODULES[state.mod];
+  const btns = visibleButtons(m);
   left.innerHTML = `
     <button class="icon-btn" id="filterBtn" title="Filtros"><i data-icon="filter"></i><span class="badge" id="filterBadge"></span></button>
     <div class="search"><i data-icon="search"></i><input id="searchInput" placeholder="Buscar..." autocomplete="off"></div>
-    <button class="plus-btn" id="newBtn" title="Nuevo"><i data-icon="plus"></i></button>
-    ${m.buttons.map((b, i) => `<button class="txt-btn" data-bi="${i}">${esc(b.label)}${b.badge ? '<span class="badge"></span>' : ''}</button>`).join('')}
+    ${m.newAdmin && !isAdmin() ? '' : '<button class="plus-btn" id="newBtn" title="Nuevo"><i data-icon="plus"></i></button>'}
+    ${btns.map((b, i) => b.type === 'select'
+      ? `<select class="txt-btn bb-select" data-bs="${i}" title="${esc(b.title || '')}">${b.options.map((o) => `<option ${b.value() === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+      : `<button class="txt-btn" data-bi="${i}">${esc(b.label)}${b.badge ? '<span class="badge"></span>' : ''}</button>`).join('')}
     <button class="icon-btn" id="printBtn" title="Imprimir"><i data-icon="printer"></i></button>`;
   hydrateIcons(left);
   const si = $('#searchInput'); si.value = state.q;
   si.oninput = () => { state.q = si.value; state.page = 1; renderGrid(); };
   si.onkeydown = (e) => { if (e.key === 'Escape') { si.value = ''; si.oninput(); } };
-  $('#newBtn').onclick = () => m.onNew && m.onNew();
+  if ($('#newBtn')) $('#newBtn').onclick = () => m.onNew && m.onNew();
   $('#printBtn').onclick = () => window.print();
   $('#filterBtn').onclick = (e) => openFilterMenu(e.currentTarget);
   $$('[data-bi]', left).forEach((btn) => btn.onclick = (e) => {
-    const b = m.buttons[+btn.dataset.bi];
-    if (b.menu) showMenu(e.currentTarget, b.menu()); else if (b.fn) b.fn();
+    const b = btns[+btn.dataset.bi];
+    if (b.menu) showMenu(e.currentTarget, b.menu().filter((it) => !it.admin || isAdmin()), b.menuTitle); else if (b.fn) b.fn();
   });
+  $$('[data-bs]', left).forEach((sel) => sel.onchange = () => btns[+sel.dataset.bs].onChange(sel.value));
   updateBadges();
 }
 function updateBadges() {
   if (state.mod === 'inicio') return;
   const m = MODULES[state.mod];
-  $$('[data-bi]').forEach((btn) => { const b = m.buttons[+btn.dataset.bi]; const bd = btn.querySelector('.badge'); if (b && b.badge && bd) { const n = b.badge(); bd.textContent = n > 0 ? n : ''; } });
+  const btns = visibleButtons(m);
+  $$('[data-bi]').forEach((btn) => { const b = btns[+btn.dataset.bi]; const bd = btn.querySelector('.badge'); if (b && b.badge && bd) { const n = b.badge(); bd.textContent = n > 0 ? n : ''; } });
   const fb = $('#filterBadge');
   if (fb) { const n = activeFilters(state.mod).length + (m.alwaysFilterBar && state.verEnPesos ? 1 : 0); fb.textContent = n || ''; }
 }
@@ -490,9 +504,10 @@ function positionPop(pop, anchor) {
   let top = r.top - h - 6; if (top < 8) top = r.bottom + 6;
   pop.style.left = Math.max(8, left) + 'px'; pop.style.top = top + 'px';
 }
-function showMenu(anchor, items) {
+function showMenu(anchor, items, title) {
   closeMenus();
   const pop = document.createElement('div'); pop.className = 'popmenu';
+  if (title) { const h = document.createElement('div'); h.className = 'pm-title'; h.textContent = title; pop.appendChild(h); }
   items.forEach((it) => { const a = document.createElement('a'); a.textContent = it.label; a.onclick = (e) => { e.stopPropagation(); closeMenus(); it.fn(); }; pop.appendChild(a); });
   positionPop(pop, anchor);
   setTimeout(() => document.addEventListener('click', closeMenus, { once: true }), 0);
@@ -519,9 +534,9 @@ function openFilterMenu(anchor) {
 /* =========================================================
    MODALES
    ========================================================= */
-function openModal({ title, body, wide = false, buttons = [], headIcons = false, onOpen }) {
+function openModal({ title, body, wide = false, buttons = [], headIcons = false, onOpen, cls = '' }) {
   const ov = document.createElement('div'); ov.className = 'overlay';
-  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog">
+  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${cls}" role="dialog">
     <div class="modal-head"><h3>${esc(title)}</h3>
       ${headIcons ? `<button class="icon-btn" data-hv title="Video tutorial"><i data-icon="video"></i></button><button class="icon-btn" data-hh title="Ayuda"><i data-icon="help"></i></button>` : ''}
       <button class="icon-btn" data-close title="Cerrar"><i data-icon="close"></i></button></div>
@@ -555,19 +570,19 @@ function openRecordForm(mod, rec) {
   const fields = F.fields.filter((f) => !(f.onlyNew && !isNew));
   const val = (f) => { if (rec) return rec[f.k]; return typeof f.def === 'function' ? f.def() : f.def ?? ''; };
   const html = `<div class="form-grid">${fields.map((f) => {
-    const v = val(f); const id = 'ff_' + f.k;
-    if (f.type === 'check') return `<label class="fld chk full"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> ${esc(f.l)}</label>`;
+    const v = val(f); const id = 'ff_' + f.k; const lock = f.admin && !isAdmin() ? 'disabled' : '';
+    if (f.type === 'check') return `<label class="fld chk full"><input type="checkbox" id="${id}" ${v ? 'checked' : ''} ${lock}> ${esc(f.l)}</label>`;
     let input;
     if (f.type === 'select') {
       input = `<select id="${id}">${f.options.map((o, i) => { const [ov, ol] = Array.isArray(o) ? o : [o, f.labels ? f.labels[i] : o]; return `<option value="${esc(ov)}" ${String(v) === String(ov) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`;
     } else if (f.type === 'date') input = `<input type="date" id="${id}" value="${esc(v)}">`;
-    else if (f.type === 'money') input = `<input id="${id}" class="num" value="${v === '' ? '' : fmtNum(v)}" inputmode="decimal">`;
+    else if (f.type === 'money') input = `<input id="${id}" class="num" value="${v === '' || v == null ? '' : fmtNum(v)}" inputmode="decimal" ${lock ? 'readonly' : ''}>`;
     else if (f.type === 'number') input = `<input id="${id}" class="num" value="${v === '' ? 0 : fmtNum(v)}" inputmode="decimal">`;
     else input = `<input id="${id}" value="${esc(v)}" ${f.ro ? 'readonly' : ''} ${f.list ? `list="dl_${f.k}"` : ''}>${f.list ? `<datalist id="dl_${f.k}">${f.list().map((o) => `<option value="${esc(o)}">`).join('')}</datalist>` : ''}`;
     return `<label class="fld ${f.full ? 'full' : ''}">${esc(f.l)}${f.req ? ' *' : ''}${input}</label>`;
   }).join('')}</div>`;
   const buttons = [];
-  if (!isNew) buttons.push({ label: 'Eliminar', cls: 'danger', fn: () => { confirmBox('¿Eliminar este registro? Esta acción no se puede deshacer.', () => { const arr = MODULES[mod].rows(); arr.splice(arr.indexOf(rec), 1); saveDB(); renderGrid(); toast('Registro eliminado'); }, 'Eliminar'); } });
+  if (!isNew && isAdmin()) buttons.push({ label: 'Eliminar', cls: 'danger', fn: () => { confirmBox('¿Eliminar este registro? Esta acción no se puede deshacer.', () => { const arr = MODULES[mod].rows(); arr.splice(arr.indexOf(rec), 1); saveDB(); renderGrid(); toast('Registro eliminado'); }, 'Eliminar'); } });
   buttons.push({ label: 'Cancelar' });
   buttons.push({ label: 'Aceptar', cls: 'primary', fn: (ov) => {
     const data = {};
@@ -586,7 +601,7 @@ function openRecordForm(mod, rec) {
 }
 function saveRecord(mod, rec, data) {
   if (mod === 'caja' && !rec) {
-    const r = { id: newId(), fecha: data.fecha, movimiento: data.movimiento, tercero: data.tercero, comprobante: data.comprobante, obs: data.obs, efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
+    const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: data.fecha, movimiento: data.movimiento, tercero: data.tercero, comprobante: data.comprobante, obs: data.obs, efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
     r[data.medio] = data.movimiento === 'Egreso' ? -Math.abs(data.importe) : Math.abs(data.importe);
     db.caja.push(r);
   } else if (rec) {
@@ -597,7 +612,7 @@ function saveRecord(mod, rec, data) {
     if (mod === 'productos') { r.actualizado = todayISO(); if (!r.codInt) r.codInt = String(1000 + db.productos.length * 7); if (!r.stkTotal) r.stkTotal = r.stkSuc; }
     if (mod === 'compras') {
       db.seq.compra++;
-      if (r.pagarCaja && r.condicion !== 'Cuenta Corriente') db.caja.push({ id: newId(), fecha: r.fecha, movimiento: 'Pago a proveedor', tercero: r.proveedor, comprobante: r.comprobante, obs: '', efectivo: r.condicion === 'Contado' ? -r.total : 0, valores: 0, bancos: r.condicion === 'Transferencia' ? -r.total : 0, tarjetas: 0, retenc: 0 });
+      if (r.pagarCaja && r.condicion !== 'Cuenta Corriente') db.caja.push({ id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: r.fecha, movimiento: 'Pago a proveedor', tercero: r.proveedor, comprobante: r.comprobante, obs: '', efectivo: r.condicion === 'Contado' ? -r.total : 0, valores: 0, bancos: r.condicion === 'Transferencia' ? -r.total : 0, tarjetas: 0, retenc: 0 });
       delete r.pagarCaja;
     }
     if (mod === 'presupuestos') { db.seq.presupuesto++; const c = db.clientes.find((x) => x.nombre === r.cliente); r.clienteId = c ? c.id : null; }
@@ -632,8 +647,8 @@ function attachAutocomplete(input, source, onPick) {
   function pick(it) { list.classList.remove('open'); hl = -1; onPick(it); }
 }
 
-function openAltaVenta() {
-  const v = { items: [], cliente: db.clientes.find((c) => c.nombre === 'CONSUMIDOR FINAL') || null, prod: null };
+function openAltaVenta(pre = {}) {
+  const v = { items: (pre.items || []).map((i) => ({ ...i })), cliente: (pre.clienteId && findCliente(pre.clienteId)) || db.clientes.find((c) => c.nombre === 'CONSUMIDOR FINAL') || null, prod: null };
   const opt = (arr) => arr.map((o) => `<option>${esc(o)}</option>`).join('');
   const body = `
   <div class="tabs2"><button class="on" data-t="gen">General</button><button data-t="perc">Percepciones</button></div>
@@ -650,7 +665,7 @@ function openAltaVenta() {
       <fieldset class="green f w3"><legend>Forma de Pago</legend><select id="avPago">${opt(['Contado Mixto', 'Contado Efectivo', 'Tarjeta Débito', 'Tarjeta Crédito', 'Cuenta Corriente'])}</select></fieldset>
       <label class="f w4">Punto de Venta<select><option>${esc(CONFIG.puntoVenta)}</option></select></label>
       <label class="f w2">Número<input id="avNum" class="num" readonly value="${pad(db.seq.venta + 1, 8)}"></label>
-      <label class="f w2">Vendedor<select><option>${esc(CONFIG.usuario)}</option></select></label>
+      <label class="f w2">Vendedor<select id="avVend">${db.usuarios.map((u) => `<option ${u.id === currentUser().id ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></label>
     </div>
     <div class="frow load">
       <label class="f w5">Producto / Concepto<div class="ac withicon"><i data-icon="filter"></i><input id="avProd" autocomplete="off" placeholder="Buscar producto (nombre, código, marca) o escribir un concepto"><div class="acl"></div></div></label>
@@ -670,11 +685,12 @@ function openAltaVenta() {
       <div><small>Exento / No Grav.</small><b id="tExe">$ 0,00</b></div>
       <div class="tt"><small>Total</small><b id="tTot">$ 0,00</b></div>
     </div>
+    <label class="print-chk"><input type="checkbox" id="avPrint" ${prefs.autoTicket === false ? '' : 'checked'}> Mostrar ticket para imprimir al aceptar</label>
     <div class="caja-strip">Caja Seleccionada: <b>${esc(CONFIG.cajaSeleccionada)}</b></div>
     <div class="frow">
       <label class="f w1">Rec.(%)<input id="avRecG" class="num" value="0,00" inputmode="decimal"></label>
       <label class="f w2">Rec.($) Final<input id="avRecGP" class="num" value="0,00" readonly></label>
-      <label class="f w5">Observaciones<input id="avObs"></label>
+      <label class="f w5">Observaciones<input id="avObs" value="${esc(pre.obs || '')}"></label>
       <label class="f w2">Canal de venta<select id="avCanal">${opt(['Todos', 'Mostrador', 'WhatsApp', 'Redes sociales', 'Teléfono'])}</select></label>
     </div>
     <fieldset class="green"><legend>Método de Entrega</legend>
@@ -791,13 +807,13 @@ function openAltaVenta() {
     const comprobante = `NDP [X] 0001-${pad(numero, 8)}`;
     const fecha = q('#avFecha').value || todayISO();
     const entrega = q('#avEntrega').value;
-    const venta = { id: newId(), fecha, clienteId: cli ? cli.id : null, cliente: cli ? cli.nombre : 'CONSUMIDOR FINAL', numero, comprobante,
+    const venta = { id: newId(), ts: nowISO(), cargadoPor: CONFIG.usuario, vendedor: q('#avVend').value, sucursal: CONFIG.sucursal, caja: CONFIG.cajaSeleccionada, fecha, clienteId: cli ? cli.id : null, cliente: cli ? cli.nombre : 'CONSUMIDOR FINAL', numero, comprobante,
       total: Math.round(t.total * 100) / 100, condicion: cond, saldo: 0, obs: q('#avObs').value.trim(), canal: q('#avCanal').value, entrega,
-      items: v.items.map((i) => ({ ...i })), gravado: t.grav, iva21: t.i21, iva105: t.i105, exento: t.exe, percep: t.perc, recargo: t.recAmt };
+      items: v.items.map((i) => { const p = i.productoId && findProducto(i.productoId); return { ...i, codigo: p ? p.codInt : '', marca: p ? p.marca : '', costo: p ? (p.costo || 0) : 0 }; }), gravado: t.grav, iva21: t.i21, iva105: t.i105, exento: t.exe, percep: t.perc, recargo: t.recAmt };
     if (cond === 'Cuenta Corriente') { venta.saldo = venta.total; cli.saldo = (cli.saldo || 0) + venta.total; }
     else {
       const ef = cond.startsWith('Contado') ? venta.total : 0;
-      db.caja.push({ id: newId(), fecha, movimiento: 'Venta', tercero: venta.cliente, comprobante, obs: venta.obs, efectivo: ef, valores: 0, bancos: 0, tarjetas: venta.total - ef, retenc: 0 });
+      db.caja.push({ id: newId(), ts: venta.ts, usuario: CONFIG.usuario, fecha, movimiento: 'Venta', tercero: venta.cliente, comprobante, obs: venta.obs, efectivo: ef, valores: 0, bancos: 0, tarjetas: venta.total - ef, retenc: 0 });
     }
     if (!entrega.includes('No mueve')) {
       venta.items.forEach((it) => {
@@ -813,6 +829,8 @@ function openAltaVenta() {
     toast(`Venta ${comprobante} guardada · ${fmtMoney(venta.total)}`);
     if (state.mod !== 'inicio') renderGrid(); else renderHome();
     renderNotifications();
+    prefs.autoTicket = q('#avPrint').checked; savePrefs();
+    if (q('#avPrint').checked) setTimeout(() => openTicket(venta), 50);
     return true;
   }
   function resetForm() {
@@ -821,6 +839,7 @@ function openAltaVenta() {
     drawItems(); q('#avCli').focus(); q('#avCli').select();
   }
   setCliente(v.cliente);
+  if (pre.condicion) q('#avPago').value = pre.condicion;
   drawItems();
   setTimeout(() => { q('#avCli').focus(); q('#avCli').select(); }, 50);
 }
@@ -840,7 +859,8 @@ function verVenta(v) {
     ${v.obs ? `<p class="muted">Obs.: ${esc(v.obs)}</p>` : ''}`,
     buttons: [{ label: 'Cerrar', cls: 'primary' }] });
 }
-function anularVenta(v) {
+function anularVenta(v, after) {
+  if (!isAdmin()) { toast('Solo el usuario administrativo puede anular ventas.'); return; }
   if (v.anulada) { toast('La venta ya está anulada.'); return; }
   confirmBox(`¿Anular la venta <b>${esc(v.comprobante)}</b> por ${fmtMoney(v.total)}? Se devolverá el stock y se revertirá la caja.`, () => {
     v.anulada = true;
@@ -848,14 +868,14 @@ function anularVenta(v) {
     if (v.saldo > 0 && cli) cli.saldo = Math.max(0, cli.saldo - v.saldo);
     v.saldo = 0;
     db.caja.filter((c) => c.comprobante === v.comprobante && c.movimiento === 'Venta').forEach((c) => {
-      db.caja.push({ id: newId(), fecha: todayISO(), movimiento: 'Egreso', tercero: v.cliente, comprobante: v.comprobante, obs: 'Anulación de venta', efectivo: -c.efectivo, valores: -c.valores, bancos: -c.bancos, tarjetas: -c.tarjetas, retenc: -c.retenc });
+      db.caja.push({ id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Anulación de venta', tercero: v.cliente, comprobante: v.comprobante, obs: 'Anulación de venta', efectivo: -c.efectivo, valores: -c.valores, bancos: -c.bancos, tarjetas: -c.tarjetas, retenc: -c.retenc });
     });
     if (!String(v.entrega || '').includes('No mueve')) (v.items || []).forEach((it) => {
       const p = findProducto(it.productoId); if (!p) return;
       p.stkSuc += it.cant; p.stkTotal += it.cant;
       db.stock.push({ id: newId(), fecha: todayISO(), productoId: p.id, producto: p.nombre, tipo: 'Reingreso por Anulación', cantidad: it.cant, sucursal: CONFIG.sucursal, comprobante: v.comprobante, usuario: CONFIG.usuario });
     });
-    saveDB(); renderGrid(); toast('Venta anulada');
+    saveDB(); renderGrid(); toast('Venta anulada'); if (after) after();
   }, 'Anular venta');
 }
 function pedirImporte(title, max, onOk) {
@@ -871,12 +891,19 @@ function cobrarVenta(v) {
   if (v.anulada || !(v.saldo > 0)) { toast('La venta seleccionada no tiene saldo pendiente.'); return; }
   pedirImporte(`Cobro de ${v.comprobante}`, v.saldo, (imp, medio) => {
     v.saldo -= imp; const cli = findCliente(v.clienteId); if (cli) cli.saldo = Math.max(0, cli.saldo - imp);
-    const r = { id: newId(), fecha: todayISO(), movimiento: 'Cobranza', tercero: v.cliente, comprobante: v.comprobante, obs: 'Cobro cta. cte.', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
+    const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Cobranza', tercero: v.cliente, comprobante: v.comprobante, obs: 'Cobro cta. cte.', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
     r[medio] = imp; db.caja.push(r); saveDB(); renderGrid(); toast('Cobro registrado en Caja');
   });
 }
 
 /* ---------------- Acciones de clientes ---------------- */
+function cobrarCliente(c, imp, medio) {
+  c.saldo = Math.max(0, (c.saldo || 0) - imp); let resto = imp;
+  db.ventas.filter((v) => v.clienteId === c.id && v.saldo > 0 && !v.anulada).sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach((v) => { const x = Math.min(resto, v.saldo); v.saldo -= x; resto -= x; });
+  db.seq.recibo = (db.seq.recibo || 0) + 1;
+  const r = { id: newId(), ts: nowISO(), usuario: CONFIG.usuario, fecha: todayISO(), movimiento: 'Cobranza', tercero: c.nombre, comprobante: 'RC 0001-' + pad(db.seq.recibo, 8), obs: 'Cobro a cuenta', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
+  r[medio] = imp; db.caja.push(r); saveDB();
+}
 function clientesOps() {
   return [
     { label: 'Ver cuenta corriente', fn: () => withSel('clientes', (c) => {
@@ -888,14 +915,9 @@ function clientesOps() {
     }) },
     { label: 'Registrar cobro a cuenta', fn: () => withSel('clientes', (c) => {
       if (!c.ctaHab || !(c.saldo > 0)) { toast('El cliente no tiene saldo pendiente.'); return; }
-      pedirImporte('Cobro a ' + c.nombre, c.saldo, (imp, medio) => {
-        c.saldo -= imp; let resto = imp;
-        db.ventas.filter((v) => v.clienteId === c.id && v.saldo > 0 && !v.anulada).sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach((v) => { const x = Math.min(resto, v.saldo); v.saldo -= x; resto -= x; });
-        const r = { id: newId(), fecha: todayISO(), movimiento: 'Cobranza', tercero: c.nombre, comprobante: 'RC 0001-' + pad(db.caja.length + 1, 8), obs: 'Cobro a cuenta', efectivo: 0, valores: 0, bancos: 0, tarjetas: 0, retenc: 0 };
-        r[medio] = imp; db.caja.push(r); saveDB(); renderGrid(); toast('Cobro registrado');
-      });
+      pedirImporte('Cobro a ' + c.nombre, c.saldo, (imp, medio) => { cobrarCliente(c, imp, medio); renderGrid(); toast('Cobro registrado'); });
     }) },
-    { label: 'Habilitar / Deshabilitar cuenta corriente', fn: () => withSel('clientes', (c) => { c.ctaHab = !c.ctaHab; saveDB(); renderGrid(); toast(c.ctaHab ? 'Cuenta corriente habilitada' : 'Cuenta corriente deshabilitada'); }) }
+    { label: 'Habilitar / Deshabilitar cuenta corriente', admin: true, fn: () => withSel('clientes', (c) => { c.ctaHab = !c.ctaHab; saveDB(); renderGrid(); toast(c.ctaHab ? 'Cuenta corriente habilitada' : 'Cuenta corriente deshabilitada'); }) }
   ];
 }
 
@@ -1005,6 +1027,8 @@ function openConfig() {
   openModal({ title: 'Configuración', body: `
     <p>Los datos se guardan en el <b>almacenamiento local de este navegador</b> (${fmtNum(size / 1024, 1)} KB usados). Si usás otra computadora o borrás los datos del navegador, no se verán. Para pasarlos de una PC a otra usá Exportar / Importar.</p>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin:14px 0">
+      <button class="btn green" id="cfgEmpresa">Datos de la empresa y ticket</button>
+      <button class="btn green" id="cfgUsers">Usuarios y contraseñas</button>
       <button class="btn primary" id="cfgSample">Cargar datos de ejemplo</button>
       <button class="btn" id="cfgExport">Exportar respaldo (.json)</button>
       <button class="btn" id="cfgImport">Importar respaldo</button>
@@ -1014,40 +1038,37 @@ function openConfig() {
     <p class="muted">Registros: ${db.clientes.length} clientes · ${db.productos.length} productos · ${db.ventas.length} ventas · ${db.caja.length} movimientos de caja.</p>`,
     buttons: [{ label: 'Cerrar', cls: 'primary' }],
     onOpen: (ov, close) => {
-      $('#cfgSample', ov).onclick = () => confirmBox('Se reemplazarán todos los datos actuales por los datos de ejemplo. ¿Continuar?', () => { db = generateSampleData(); saveDB(); close(); setModule(state.mod); toast('Datos de ejemplo cargados'); });
-      $('#cfgClear', ov).onclick = () => confirmBox('Se borrarán <b>todos</b> los datos (clientes, productos, ventas, caja...). Esta acción no se puede deshacer. ¿Continuar?', () => { db = emptyDB(); saveDB(); close(); setModule(state.mod); toast('Datos borrados'); }, 'Borrar todo');
+      const keep = () => ({ usuarios: db.usuarios, config: db.config });
+      $('#cfgEmpresa', ov).onclick = () => { close(); openEmpresa(); };
+      $('#cfgUsers', ov).onclick = () => { close(); openUsuarios(); };
+      $('#cfgSample', ov).onclick = () => confirmBox('Se reemplazarán todos los datos actuales por los datos de ejemplo (se conservan usuarios y datos de la empresa). ¿Continuar?', () => { const k = keep(); db = Object.assign(generateSampleData(), k); ensureDB(); saveDB(); close(); setModule(state.mod); toast('Datos de ejemplo cargados'); });
+      $('#cfgClear', ov).onclick = () => confirmBox('Se borrarán <b>todos</b> los datos (clientes, productos, ventas, caja...). Esta acción no se puede deshacer. ¿Continuar?', () => { const k = keep(); db = Object.assign(emptyDB(), k); ensureDB(); saveDB(); close(); setModule(state.mod); toast('Datos borrados'); }, 'Borrar todo');
       $('#cfgExport', ov).onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' })); a.download = `respaldo_${CONFIG.nombreSistema}_${todayISO()}.json`; a.click(); };
       $('#cfgImport', ov).onclick = () => $('#cfgFile', ov).click();
       $('#cfgFile', ov).onchange = (e) => {
         const file = e.target.files[0]; if (!file) return;
-        file.text().then((txt) => { const d = JSON.parse(txt); if (!d.clientes || !d.productos) throw new Error(); db = d; saveDB(); close(); setModule(state.mod); toast('Respaldo importado'); })
+        file.text().then((txt) => { const d = JSON.parse(txt); if (!d.clientes || !d.productos) throw new Error(); db = d; ensureDB(); Object.assign(CONFIG, db.config); applyBranding(); saveDB(); close(); setModule(state.mod); toast('Respaldo importado'); })
           .catch(() => toast('El archivo no es un respaldo válido.'));
       };
     } });
 }
-function openEmpresa() {
-  openModal({ title: 'Mi Empresa', body: `<div class="form-grid">
-    <div class="fld">Empresa<b style="color:#222;font-size:14px">${esc(CONFIG.empresa)}</b></div>
-    <div class="fld">Sucursal<b style="color:#222;font-size:14px">${esc(CONFIG.sucursal)}</b></div>
-    <div class="fld full">Caja<b style="color:#222;font-size:13px">${esc(CONFIG.cajaSeleccionada)}</b></div>
-    <div class="fld full">Punto de venta<b style="color:#222;font-size:13px">${esc(CONFIG.puntoVenta)}</b></div></div>
-    <p class="muted">Estos datos se cambian en la constante <code>CONFIG</code> al inicio de <code>js/app.js</code>.</p>`, buttons: [{ label: 'Cerrar', cls: 'primary' }] });
-}
-
 /* =========================================================
    INICIALIZACIÓN
    ========================================================= */
+function applyBranding() {
+  document.title = `${CONFIG.nombreSistema} - ${CONFIG.empresa}`;
+  $('#brandCompany').textContent = CONFIG.empresa;
+  $('#brandSub').innerHTML = `${esc(CONFIG.nombreSistema)} <span class="stars">★★★★</span> Empresas`;
+  $('#userName').textContent = CONFIG.usuario;
+  $('#userBranch').textContent = CONFIG.sucursal;
+}
 function applyFontSize() {
   const sizes = [12, 14, 16];
   document.documentElement.style.setProperty('--fs', sizes[prefs.fs || 0] + 'px');
 }
 function init() {
   loadDB();
-  document.title = `${CONFIG.nombreSistema} - ${CONFIG.empresa}`;
-  $('#brandCompany').textContent = CONFIG.empresa;
-  $('#brandSub').innerHTML = `${esc(CONFIG.nombreSistema)} <span class="stars">★★★★</span> Empresas`;
-  $('#userName').textContent = CONFIG.usuario;
-  $('#userBranch').textContent = CONFIG.sucursal;
+  applyBranding();
   hydrateIcons();
   applyFontSize();
 
@@ -1056,9 +1077,9 @@ function init() {
   $('#userBtn').onclick = (e) => { e.stopPropagation(); $('#userMenu').classList.toggle('open'); };
   $$('#userMenu a').forEach((a) => a.onclick = (e) => {
     e.stopPropagation(); $('#userMenu').classList.remove('open');
-    ({ empresa: openEmpresa, config: openConfig,
+    ({ empresa: openEmpresa, config: () => isAdmin() ? openConfig() : toast('Solo el usuario administrativo accede a la configuración.'), usuarios: () => isAdmin() ? openUsuarios() : toast('Solo el usuario administrativo.'),
       facturacion: () => toast('Facturación electrónica: no disponible en esta versión estática.'),
-      logout: () => confirmBox('¿Cerrar sesión?', () => { setModule('inicio'); toast('Sesión cerrada (demo: no hay usuarios).'); }) })[a.dataset.act]();
+      logout: () => confirmBox('¿Cerrar sesión?', () => logout()) })[a.dataset.act]();
   });
   document.addEventListener('click', () => { $('#userMenu').classList.remove('open'); $('#tabs').classList.remove('open'); });
   $('#statsBtn').onclick = openStats;
@@ -1067,12 +1088,12 @@ function init() {
   $('#bellBtn').onclick = (e) => { e.stopPropagation(); toggleSide(); };
   $('#pgPrev').onclick = () => { if (state.mod !== 'inicio' && state.page > 1) { state.page--; renderGrid(); $('#tscroll').scrollTop = 0; } };
   $('#pgNext').onclick = () => { if (state.mod !== 'inicio') { state.page++; renderGrid(); $('#tscroll').scrollTop = 0; } };
-  $('#gearBtn').onclick = openConfig;
+  $('#gearBtn').onclick = () => isAdmin() ? openConfig() : toast('Solo el usuario administrativo accede a la configuración.');
   $('#aaBtn').onclick = () => { prefs.fs = ((prefs.fs || 0) + 1) % 3; savePrefs(); applyFontSize(); toast('Tamaño de texto: ' + ['pequeño', 'mediano', 'grande'][prefs.fs]); };
   $('#supportBtn').onclick = () => openModal({ title: 'Soporte', body: '<p>¿Necesitás ayuda con el sistema?</p><p>Comunicate con el administrador del sistema de tu empresa.</p><p class="muted">Podés personalizar este mensaje en la función de soporte de <code>js/app.js</code>.</p>', buttons: [{ label: 'Cerrar', cls: 'primary' }] });
   $('#helpBtn').onclick = openHelp;
   window.addEventListener('hashchange', () => { const m = location.hash.slice(1); if (m && m !== state.mod) setModule(m); });
 
-  setModule(location.hash.slice(1) || 'inicio');
+  startSession();
 }
 document.addEventListener('DOMContentLoaded', init);
